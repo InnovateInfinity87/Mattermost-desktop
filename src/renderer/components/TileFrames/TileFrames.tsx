@@ -2,7 +2,7 @@
 // See LICENSE.txt for license information.
 
 import classNames from 'classnames';
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {useIntl} from 'react-intl';
 
 import type {TileAction, TileFrame, TileGutter, TileLayout} from 'types/threads';
@@ -47,29 +47,35 @@ function Tile({tile}: {tile: TileFrame}) {
 }
 
 function Gutter({gutter}: {gutter: TileGutter}) {
-    const fraction = useRef<number>();
-
-    const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
-        if (!event.currentTarget.hasPointerCapture(event.pointerId)) {
-            return;
-        }
-        const pending = fraction.current !== undefined;
-        fraction.current = ((gutter.direction === 'h' ? event.clientX : event.clientY) - gutter.start) / gutter.length;
-        if (pending) {
-            return;
-        }
-        requestAnimationFrame(() => {
-            window.desktop.resizeTileSplit(gutter.path, gutter.index, fraction.current!);
-            fraction.current = undefined;
-        });
+    // Followed on the window: resizing the views under the pointer makes the gutter lose a pointer capture
+    const handlePointerDown = () => {
+        let fraction: number | undefined;
+        const move = (event: PointerEvent) => {
+            const pending = fraction !== undefined;
+            fraction = ((gutter.direction === 'h' ? event.clientX : event.clientY) - gutter.start) / gutter.length;
+            if (pending) {
+                return;
+            }
+            requestAnimationFrame(() => {
+                window.desktop.resizeTileSplit(gutter.path, gutter.index, fraction!);
+                fraction = undefined;
+            });
+        };
+        const stop = () => {
+            window.removeEventListener('pointermove', move);
+            window.removeEventListener('pointerup', stop);
+            window.removeEventListener('pointercancel', stop);
+        };
+        window.addEventListener('pointermove', move);
+        window.addEventListener('pointerup', stop);
+        window.addEventListener('pointercancel', stop);
     };
 
     return (
         <div
             className={classNames('TileFrames__gutter', gutter.direction)}
             style={{left: gutter.bounds.x, top: gutter.bounds.y, width: gutter.bounds.width, height: gutter.bounds.height}}
-            onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
-            onPointerMove={handlePointerMove}
+            onPointerDown={handlePointerDown}
             aria-hidden={true}
         />
     );
@@ -92,8 +98,6 @@ export default function TileFrames() {
                 />
             ))}
             {layout?.gutters.map((gutter) => (
-
-                // The key must survive a drag, the element holds the pointer capture
                 <Gutter
                     key={`${gutter.path.join('.')}:${gutter.index}`}
                     gutter={gutter}
