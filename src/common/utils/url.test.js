@@ -12,6 +12,7 @@ import {
     isInternalURL,
     isCallsPopOutURL,
     isTrustedURL,
+    parseThreadPopoutPath,
 } from 'common/utils/url';
 
 describe('common/utils/url', () => {
@@ -350,6 +351,33 @@ describe('common/utils/url', () => {
                 new URL('http://example.org//path\\(a\\+\\)\\+/team/com.mattermost.calls/expanded/callid'),
                 'callid',
             )).toBe(false);
+        });
+    });
+
+    describe('parseThreadPopoutPath', () => {
+        const postId = 'abcdefghijklmnopqrstuvwx12';
+
+        it('should parse a thread popout path', () => {
+            expect(parseThreadPopoutPath(`/_popout/thread/team-name/${postId}`)).toEqual({teamName: 'team-name', postId});
+        });
+
+        it('should parse a thread popout path on a subpath', () => {
+            expect(parseThreadPopoutPath(`/mattermost/_popout/thread/team/${postId}`)).toEqual({teamName: 'team', postId});
+        });
+
+        it('should not parse other popout paths', () => {
+            expect(parseThreadPopoutPath(`/_popout/rhs/team/${postId}`)).toBeUndefined();
+        });
+
+        it('should not parse a path without a valid post id', () => {
+            expect(parseThreadPopoutPath('/_popout/thread/team/short')).toBeUndefined();
+            expect(parseThreadPopoutPath(`/_popout/thread/team/${postId}/extra`)).toBeUndefined();
+        });
+
+        it('should not parse a path that only has the route in its query or fragment', () => {
+            expect(parseThreadPopoutPath(`/team/channels/town-square#/_popout/thread/team/${postId}`)).toBeUndefined();
+            expect(parseThreadPopoutPath(`/plugins/foo/page?next=/_popout/thread/team/${postId}`)).toBeUndefined();
+            expect(parseThreadPopoutPath(`/_popout/thread/team?a=b/${postId}`)).toBeUndefined();
         });
     });
 });

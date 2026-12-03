@@ -15,6 +15,7 @@ import MenuManager from 'app/menus';
 import NavigationManager from 'app/navigationManager';
 import {setupBadge} from 'app/system/badge';
 import Tray from 'app/system/tray/tray';
+import TileManager from 'app/threads/tileManager';
 import WebContentsManager from 'app/views/webContentsManager';
 import {
     QUIT,
@@ -460,6 +461,7 @@ async function initializeAfterAppReady() {
     let deeplinkingURL;
 
     NavigationManager.init();
+    TileManager.init();
 
     // Protocol handler for win32 and linux
     if (process.platform !== 'darwin') {

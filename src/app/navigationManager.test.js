@@ -9,6 +9,7 @@ import MessageModal from 'app/mainWindow/modals/messageModal';
 import ModalManager from 'app/mainWindow/modals/modalManager';
 import ServerHub from 'app/serverHub';
 import TabManager from 'app/tabs/tabManager';
+import TileManager from 'app/threads/tileManager';
 import WebContentsManager from 'app/views/webContentsManager';
 import PopoutManager from 'app/windows/popoutManager';
 import {BROWSER_HISTORY_PUSH} from 'common/communication';
@@ -50,6 +51,11 @@ jest.mock('app/serverHub', () => ({
 
 jest.mock('app/tabs/tabManager', () => ({
     switchToTab: jest.fn(),
+}));
+
+jest.mock('app/threads/tileManager', () => ({
+    show: jest.fn(),
+    showChannel: jest.fn(),
 }));
 
 jest.mock('app/views/webContentsManager', () => ({
@@ -508,6 +514,7 @@ describe('app/navigationManager', () => {
             expect(mockMainWindow.isFocused).toHaveBeenCalled();
             expect(mockMainWindow.focus).toHaveBeenCalled();
             expect(TabManager.switchToTab).toHaveBeenCalledWith('parent-view');
+            expect(TileManager.showChannel).toHaveBeenCalled();
             expect(mockParentView.sendToRenderer).toHaveBeenCalledWith(BROWSER_HISTORY_PUSH, '/team/channel');
             expect(mockParentView.updateHistoryButton).toHaveBeenCalled();
             expect(mockView.sendToRenderer).not.toHaveBeenCalled();
@@ -548,6 +555,24 @@ describe('app/navigationManager', () => {
             expect(mockBrowserWindow.show).toHaveBeenCalled();
             expect(mockParentView.sendToRenderer).toHaveBeenCalledWith(BROWSER_HISTORY_PUSH, '/team/channel');
             expect(mockParentView.updateHistoryButton).toHaveBeenCalled();
+        });
+
+        it('should show the tile when parent view has view type TILE', () => {
+            const mockParentView = {
+                id: 'parent-view',
+                webContentsId: 2,
+                serverId: 'server-1',
+                sendToRenderer: jest.fn(),
+                updateHistoryButton: jest.fn(),
+            };
+            WebContentsManager.getViewByWebContentsId.mockReturnValue({...mockView, parentViewId: 'parent-view'});
+            WebContentsManager.getView.mockReturnValue(mockParentView);
+            ViewManager.getView.mockReturnValue({id: 'parent-view', type: ViewType.TILE});
+
+            navigationManager.handleBrowserHistoryPush({sender: {id: 1}}, '/team/channel');
+
+            expect(TileManager.show).toHaveBeenCalledWith('parent-view');
+            expect(mockParentView.sendToRenderer).toHaveBeenCalledWith(BROWSER_HISTORY_PUSH, '/team/channel');
         });
 
         it('should handle case when parent view exists but ViewManager.getView returns null', () => {

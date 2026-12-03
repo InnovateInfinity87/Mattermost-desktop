@@ -307,7 +307,8 @@ export class WebContentsManager {
         if (!view) {
             return;
         }
-        if (ViewManager.getView(view.id)?.type === ViewType.WINDOW) {
+        const viewType = ViewManager.getView(view.id)?.type;
+        if (viewType === ViewType.WINDOW || viewType === ViewType.TILE) {
             return;
         }
         ServerManager.updateTheme(view.serverId, theme);
@@ -321,7 +322,7 @@ export class WebContentsManager {
         const viewType = ViewManager.getView(view.id)?.type;
         if (viewType === ViewType.WINDOW) {
             ThemeManager.updatePopoutTheme(view.id, theme);
-        } else {
+        } else if (viewType !== ViewType.TILE) {
             ServerManager.updateTheme(view.serverId, theme);
         }
     };

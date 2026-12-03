@@ -14,9 +14,17 @@ To add a new window: create a class using `BaseWindow` (or raw `BrowserWindow` f
 
 ### Menus (`menus/`)
 
-`MenuManager` (`index.ts`) builds the application menu and tray context menu, and rebuilds them when config, tabs, or views change. Each top-level menu (File, Edit, View, History, Window, Help) has its own factory function in `appMenu/`. The tray context menu is in `tray.ts`.
+`MenuManager` (`index.ts`) builds the application menu and tray context menu, and rebuilds them when config, tabs, views, or threads change. Each top-level menu (File, Edit, View, History, Threads, Window, Help) has its own factory function in `appMenu/`. The tray context menu is in `tray.ts`.
 
 To add a menu item: find the appropriate factory function in `appMenu/` (e.g., `view.ts` for the View menu), add a `MenuItemConstructorOptions` entry, and wire it to an IPC event or direct main process action. The menu rebuilds automatically on relevant state changes.
+
+### Threads (`threads/`)
+
+A thread popout (`/_popout/thread/{team}/{postId}`, see `parseThreadPopoutPath`) is tracked as a thread and opens as a tile in the main window instead of its own window.
+
+- **`ThreadManager`** (`threads/threadManager.ts`): Registry of the threads that have a view (tile, minimized tile or window) or are pinned. Fetches the root post once for the title and channel, persists pins in `threads.json` keyed by server URL, and emits `THREADS_UPDATED`.
+- **`TileManager`** (`threads/tileManager.ts`): Owns `ViewType.TILE`. Keeps one layout tree per server (`common/tiling/layout.ts`), places the tiles and, through `TabManager.setTabBoundsProvider`, the active tab, and implements the i3-style commands (focus, move, resize, split, zoom, minimize, tile ⇄ window). Sends `TILES_UPDATED` and the thread count to the main window renderer, which draws the tile headers and resize gutters (`TileFrames`, `ThreadsButton`). The renderer asks for both with `REQUEST_THREADS` once it listens. `TileManager.init()` (called from `initialize.ts`) registers the bounds provider: the module is evaluated before `TabManager` because of the import cycle through `PopoutManager`, so its constructor must not touch `TabManager`.
+- **Threads menu** (`menus/appMenu/threads.ts`): The thread list of the current server grouped by channel, followed by every tiling command with its `Ctrl+Alt` accelerator. `openThreadsMenu()` pops up the same list for the top-bar button (`OPEN_THREADS_MENU`). Commands are enabled when the current server has a thread view, not by focus: nothing rebuilds the menu when the focus moves between panes.
 
 ### System (`system/`)
 
@@ -32,6 +40,8 @@ To add a menu item: find the appropriate factory function in `appMenu/` (e.g., `
 ## Dependency constraints
 
 `WebContentsManager` (`views/webContentsManager.ts`) is imported by both `TabManager` and `PopoutManager`. To avoid circular dependencies, **`WebContentsManager` must never import `TabManager` or `PopoutManager`**. When an IPC event needs view-type-specific handling, register listeners in both `TabManager` (guarded on `ViewType.TAB`) and `PopoutManager` (guarded on `ViewType.WINDOW`) rather than centralizing in `WebContentsManager`.
+
+Thread modules import in one direction only: `menus` → `PopoutManager` → `TileManager` → {`ThreadManager`, `TabManager`}. `ThreadManager` is a registry and imports none of the others; `TabManager` knows nothing about tiles beyond its bounds provider and the `HIDDEN_TAB_FOCUSED` event it emits when the tab it is asked to focus is hidden, which `TileManager` answers by focusing a tile.
 
 ## Navigation model
 

@@ -5,6 +5,7 @@
 
 import CallsWidgetWindow from 'app/callsWidgetWindow';
 import MainWindow from 'app/mainWindow/mainWindow';
+import TileManager from 'app/threads/tileManager';
 import WebContentsManager from 'app/views/webContentsManager';
 import BaseWindow from 'app/windows/baseWindow';
 import {
@@ -137,6 +138,15 @@ jest.mock('app/callsWidgetWindow', () => ({
 
 jest.mock('app/popoutMenu', () => ({
     createSetNativeTitleBar: jest.fn(),
+}));
+
+jest.mock('app/threads/tileManager', () => ({
+    __esModule: true,
+    default: {
+        show: jest.fn(),
+        makeRoom: jest.fn(),
+        canMakeRoom: jest.fn(),
+    },
 }));
 
 jest.mock('common/config', () => ({
@@ -835,14 +845,14 @@ describe('PopoutManager', () => {
     describe('handleCanPopout', () => {
         const popoutManager = new PopoutManager();
 
-        it('should return true when view limit is not reached', () => {
-            ViewManager.isViewLimitReached.mockReturnValue(false);
+        it('should return true when a view can be created', () => {
+            TileManager.canMakeRoom.mockReturnValue(true);
             const result = popoutManager.handleCanPopout();
             expect(result).toBe(true);
         });
 
-        it('should return false when view limit is reached', () => {
-            ViewManager.isViewLimitReached.mockReturnValue(true);
+        it('should return false when no view can be created', () => {
+            TileManager.canMakeRoom.mockReturnValue(false);
             const result = popoutManager.handleCanPopout();
             expect(result).toBe(false);
         });
@@ -869,6 +879,7 @@ describe('PopoutManager', () => {
             serverId: 'test-server-id',
             type: ViewType.WINDOW,
         };
+        const threadPath = '/_popout/thread/team/abcdefghijklmnopqrstuvwxyz';
 
         beforeEach(() => {
             popoutManager.debouncePopout = false;
@@ -918,6 +929,70 @@ describe('PopoutManager', () => {
             ServerManager.getServer.mockReturnValue(mockServer);
             ViewManager.getViewsByServerId.mockReturnValue([mockNewView]);
             const result = popoutManager.handleOpenPopout(mockEvent, '/test/path', {});
+            expect(result).toBe('new-popout-id');
+            expect(ViewManager.createView).not.toHaveBeenCalled();
+        });
+
+        it('should show the window of an existing view', () => {
+            WebContentsManager.getViewByWebContentsId.mockReturnValue(mockView);
+            ServerManager.getServer.mockReturnValue(mockServer);
+            ViewManager.getViewsByServerId.mockReturnValue([mockNewView]);
+            popoutManager.popoutWindows.set('new-popout-id', mockBaseWindow);
+
+            popoutManager.handleOpenPopout(mockEvent, '/test/path', {});
+
+            expect(mockBaseWindow.browserWindow.show).toHaveBeenCalled();
+            expect(TileManager.show).not.toHaveBeenCalled();
+            popoutManager.popoutWindows.clear();
+        });
+
+        it('should show an existing tile', () => {
+            WebContentsManager.getViewByWebContentsId.mockReturnValue(mockView);
+            ServerManager.getServer.mockReturnValue(mockServer);
+            ViewManager.getViewsByServerId.mockReturnValue([{...mockNewView, initialPath: threadPath, type: ViewType.TILE}]);
+
+            const result = popoutManager.handleOpenPopout(mockEvent, threadPath, {});
+
+            expect(result).toBe('new-popout-id');
+            expect(TileManager.show).toHaveBeenCalledWith('new-popout-id');
+            expect(ViewManager.createView).not.toHaveBeenCalled();
+        });
+
+        it('should not reuse a tab that has the same path', () => {
+            WebContentsManager.getViewByWebContentsId.mockReturnValue(mockView);
+            ServerManager.getServer.mockReturnValue(mockServer);
+            ViewManager.getViewsByServerId.mockReturnValue([{...mockNewView, id: 'tab-id', type: ViewType.TAB}]);
+            ViewManager.createView.mockReturnValue(mockNewView);
+
+            const result = popoutManager.handleOpenPopout(mockEvent, '/test/path', {});
+
+            expect(result).toBe('new-popout-id');
+        });
+
+        it('should create a thread as a tile, after making room for it', () => {
+            WebContentsManager.getViewByWebContentsId.mockReturnValue(mockView);
+            ServerManager.getServer.mockReturnValue(mockServer);
+            ViewManager.getViewsByServerId.mockReturnValue([]);
+            ViewManager.createView.mockImplementationOnce(() => {
+                expect(TileManager.makeRoom).toHaveBeenCalled();
+                return mockNewView;
+            });
+
+            const result = popoutManager.handleOpenPopout(mockEvent, threadPath, {isRHS: true});
+
+            expect(ViewManager.createView).toHaveBeenCalledWith(mockServer, ViewType.TILE, threadPath, 'test-view-id', {isRHS: true});
+            expect(result).toBe('new-popout-id');
+        });
+
+        it('should open a popout without a sender, and without being debounced', () => {
+            popoutManager.debouncePopout = true;
+            ServerManager.getServer.mockReturnValue(mockServer);
+            ViewManager.getViewsByServerId.mockReturnValue([]);
+            ViewManager.createView.mockReturnValue(mockNewView);
+
+            const result = popoutManager.openPopout('test-server-id', threadPath, 'parent-view-id', {});
+
+            expect(ViewManager.createView).toHaveBeenCalledWith(mockServer, ViewType.TILE, threadPath, 'parent-view-id', {});
             expect(result).toBe('new-popout-id');
         });
 
@@ -1099,6 +1174,12 @@ describe('PopoutManager', () => {
             expect(mockView.sendToRenderer).not.toHaveBeenCalled();
         });
 
+        it('should send message to a tile', () => {
+            ViewManager.getView.mockReturnValue({...mockPopout, type: ViewType.TILE});
+            popoutManager.handleSendToPopout(mockEvent, 'popout-view-id', 'test-channel', 'arg1');
+            expect(mockView.sendToRenderer).toHaveBeenCalled();
+        });
+
         it('should not send message when target is not a popout', () => {
             ViewManager.getView.mockReturnValue({...mockPopout, type: ViewType.TAB});
             popoutManager.handleSendToPopout(mockEvent, 'popout-view-id', 'test-channel', 'arg1');
@@ -1174,6 +1255,15 @@ describe('PopoutManager', () => {
 
             expect(WebContentsManager.getViewByWebContentsId).toHaveBeenCalledWith(456);
             expect(ViewManager.updateViewTitleTemplate).toHaveBeenCalledWith('popout-view-id', '{channelName} - {teamName}');
+        });
+
+        it('should call updateViewTitleTemplate when view is a tile', () => {
+            WebContentsManager.getViewByWebContentsId.mockReturnValue({id: 'tile-view-id'});
+            ViewManager.getView.mockReturnValue({type: ViewType.TILE});
+
+            popoutManager.handleUpdatePopoutTitleTemplate({sender: {id: 456}}, '{channelName}');
+
+            expect(ViewManager.updateViewTitleTemplate).toHaveBeenCalledWith('tile-view-id', '{channelName}');
         });
 
         it('should not call updateViewTitleTemplate when view is not found', () => {

@@ -19,6 +19,8 @@ import {
     MAIN_WINDOW_FOCUSED,
     LOADSCREEN_END,
     LOAD_FAILED,
+    LOAD_SUCCESS,
+    HIDDEN_TAB_FOCUSED,
     SERVER_SWITCHED,
     SET_ACTIVE_VIEW,
     GET_ORDERED_TABS_FOR_SERVER,
@@ -45,7 +47,7 @@ import ServerManager from 'common/servers/serverManager';
 import type {MattermostView} from 'common/views/MattermostView';
 import {ViewType} from 'common/views/MattermostView';
 import ViewManager from 'common/views/viewManager';
-import {getAdjustedWindowBoundaries, getWindowBoundaries} from 'main/utils';
+import {getWindowBoundaries} from 'main/utils';
 
 import type {UniqueView} from 'types/config';
 
@@ -56,6 +58,7 @@ export class TabManager extends EventEmitter {
     private tabOrder: Map<string, string[]>;
     private currentVisibleTab?: string;
     private tabListeners: Map<string, () => void>;
+    private tabBoundsProvider?: (windowBounds: Electron.Rectangle) => Electron.Rectangle | undefined;
 
     constructor() {
         super();
@@ -160,9 +163,40 @@ export class TabManager extends EventEmitter {
             return;
         }
 
+        // Every click in a view ends up here: a tile that has the focus keeps it, and a hidden tab cannot take it
+        const focusedView = WebContentsManager.getFocusedView();
+        if (focusedView && ViewManager.getView(focusedView.id)?.type === ViewType.TILE) {
+            return;
+        }
+
         const view = this.getCurrentActiveTabView();
-        if (view) {
+        if (view?.getWebContentsView().getVisible()) {
             view.focus();
+        } else {
+            this.emit(HIDDEN_TAB_FOCUSED);
+        }
+    };
+
+    /**
+     * The provider gets the bounds a tab would fill and returns the ones the active tab is given, or undefined to hide it
+     */
+    setTabBoundsProvider = (provider: (windowBounds: Electron.Rectangle) => Electron.Rectangle | undefined) => {
+        this.tabBoundsProvider = provider;
+    };
+
+    applyTabBounds = () => {
+        const mainWindow = MainWindow.get();
+        const view = this.getCurrentActiveTabView();
+        if (!mainWindow || !view) {
+            return;
+        }
+
+        const windowBounds = getWindowBoundaries(mainWindow);
+        const bounds = this.tabBoundsProvider ? this.tabBoundsProvider(windowBounds) : windowBounds;
+        const webContentsView = view.getWebContentsView();
+        webContentsView.setVisible(Boolean(bounds));
+        if (bounds) {
+            webContentsView.setBounds(bounds);
         }
     };
 
@@ -244,6 +278,7 @@ export class TabManager extends EventEmitter {
 
         webContentsView.on(LOADSCREEN_END, this.finishLoading);
         webContentsView.on(LOAD_FAILED, this.failLoading);
+        webContentsView.on(LOAD_SUCCESS, this.onLoadSuccess);
         webContentsView.on(RELOAD_VIEW, this.onReloadView);
         webContentsView.on(UPDATE_TARGET_URL, this.onUpdateTargetURL);
         if (process.platform !== 'darwin') {
@@ -254,6 +289,7 @@ export class TabManager extends EventEmitter {
         this.tabListeners.set(webContentsView.id, () => {
             webContentsView.off(LOADSCREEN_END, this.finishLoading);
             webContentsView.off(LOAD_FAILED, this.failLoading);
+            webContentsView.off(LOAD_SUCCESS, this.onLoadSuccess);
             webContentsView.off(RELOAD_VIEW, this.onReloadView);
             webContentsView.off(UPDATE_TARGET_URL, this.onUpdateTargetURL);
 
@@ -293,6 +329,9 @@ export class TabManager extends EventEmitter {
                 const webContentsView = WebContentsManager.getView(viewId);
                 if (webContentsView) {
                     MainWindow.get()?.contentView.removeChildView(webContentsView.getWebContentsView());
+
+                    // It may have been hidden by applyTabBounds
+                    webContentsView.getWebContentsView().setVisible(true);
                 }
                 this.unregisterTab(viewId, view.serverId);
             }
@@ -327,10 +366,8 @@ export class TabManager extends EventEmitter {
     private handleSetCurrentTabViewBounds = (newBounds: Electron.Rectangle) => {
         log.silly('handleSetCurrentViewBounds', {newBounds});
 
-        const currentView = this.getCurrentActiveTabView();
-        if (currentView && currentView.currentURL) {
-            const adjustedBounds = getAdjustedWindowBoundaries(newBounds.width, newBounds.height);
-            currentView.setBounds(adjustedBounds);
+        if (this.getCurrentActiveTabView()?.currentURL) {
+            this.applyTabBounds();
         }
     };
 
@@ -394,8 +431,10 @@ export class TabManager extends EventEmitter {
         } else {
             mainWindow.contentView.addChildView(view.getWebContentsView());
         }
-        view.focus();
-        view.getWebContentsView().setBounds(getWindowBoundaries(mainWindow));
+        this.applyTabBounds();
+        if (view.getWebContentsView().getVisible()) {
+            view.focus();
+        }
         this.removeCurrentVisibleTab();
         this.currentVisibleTab = viewId;
 
@@ -479,6 +518,13 @@ export class TabManager extends EventEmitter {
             if (nextTab) {
                 this.switchToTab(nextTab.id);
             }
+        }
+    };
+
+    // A view that has loaded is given the whole window by MattermostWebContentsView
+    private onLoadSuccess = (viewId: string) => {
+        if (this.isActiveTab(viewId)) {
+            this.applyTabBounds();
         }
     };
 

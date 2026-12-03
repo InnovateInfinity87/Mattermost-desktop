@@ -136,6 +136,16 @@ export const isCallsPopOutURL = (serverURL: URL, inputURL: URL, callID: string) 
     return isUrlType(subPath, serverURL, inputURL);
 };
 
+// The route the web app opens thread popouts with: {basePath}/_popout/thread/{teamName}/{postId}
+export const parseThreadPopoutPath = (path: string) => {
+    const matches = path.match(/^(?:\/[^/?#]+)*\/_popout\/thread\/([a-z0-9_-]+)\/([a-z0-9]{26})$/);
+    if (!matches) {
+        return undefined;
+    }
+
+    return {teamName: matches[1], postId: matches[2]};
+};
+
 /**
  * Helper functions
  */

@@ -30,6 +30,10 @@ Also exports `ipcValidate(handler, schemas)` — a wrapper used at every `ipcMai
 
 Generic base class for reading/writing typed JSON files with atomic serialization. Used by `Config`, `AppVersionManager`, `CertificateStore`, and others that persist state to disk.
 
+### Tiling layout (`tiling/layout.ts`)
+
+Pure, immutable layout tree for the thread tiles: splits (`h`/`v`) whose leaves are view ids plus `TAB_LEAF` for the channel. Holds the i3 semantics (`insert`, `remove`, `neighbor`, `move`, `resize`, `toggleSplit`, `setSplit`) and turns a tree into pixel rectangles (`rects`). No Electron imports; `TileManager` (`src/app/threads/`) is its only consumer.
+
 ### Constants
 
 - `constants.ts` — Download-related constants (`APP_UPDATE_KEY`, `UPDATE_DOWNLOAD_ITEM`), regex patterns for masking PII in logs, modal name constants, default external links.

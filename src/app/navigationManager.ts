@@ -10,6 +10,7 @@ import MessageModal from 'app/mainWindow/modals/messageModal';
 import ModalManager from 'app/mainWindow/modals/modalManager';
 import ServerHub from 'app/serverHub';
 import TabManager from 'app/tabs/tabManager';
+import TileManager from 'app/threads/tileManager';
 import WebContentsManager from 'app/views/webContentsManager';
 import {BROWSER_HISTORY_PUSH, HISTORY, LOAD_FAILED, LOAD_SUCCESS, REQUEST_BROWSER_HISTORY_STATUS} from 'common/communication';
 import Config from 'common/config';
@@ -192,9 +193,13 @@ export class NavigationManager {
                     MainWindow.get()?.focus();
                 }
                 TabManager.switchToTab(navigationView.id);
+                TileManager.showChannel();
                 break;
             case ViewType.WINDOW:
                 PopoutManager.getWindow(view.id)?.browserWindow?.show();
+                break;
+            case ViewType.TILE:
+                TileManager.show(view.id);
                 break;
             }
         }

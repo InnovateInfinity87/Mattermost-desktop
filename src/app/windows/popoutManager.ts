@@ -11,6 +11,7 @@ import CallsWidgetWindow from 'app/callsWidgetWindow';
 import MainWindow from 'app/mainWindow/mainWindow';
 import MenuManager from 'app/menus';
 import {createSetNativeTitleBar} from 'app/popoutMenu';
+import TileManager from 'app/threads/tileManager';
 import type {MattermostWebContentsView} from 'app/views/MattermostWebContentsView';
 import WebContentsManager from 'app/views/webContentsManager';
 import BaseWindow from 'app/windows/baseWindow';
@@ -44,6 +45,7 @@ import {POPOUT_RATE_LIMIT} from 'common/constants';
 import {Logger} from 'common/log';
 import ServerManager from 'common/servers/serverManager';
 import {DEFAULT_RHS_WINDOW_WIDTH, TAB_BAR_HEIGHT} from 'common/utils/constants';
+import {parseThreadPopoutPath} from 'common/utils/url';
 import {ipcValidate, popoutViewPropsSchema} from 'common/Validator';
 import type {MattermostView} from 'common/views/MattermostView';
 import {ViewType} from 'common/views/MattermostView';
@@ -53,6 +55,10 @@ import ThemeManager from 'main/themeManager';
 import {getWindowBoundaries} from 'main/utils';
 
 const log = new Logger('PopoutManager');
+
+const isPopout = (view?: MattermostView): view is MattermostView => {
+    return view?.type === ViewType.WINDOW || view?.type === ViewType.TILE;
+};
 
 export class PopoutManager {
     private popoutWindows: Map<string, BaseWindow>;
@@ -103,6 +109,36 @@ export class PopoutManager {
 
     getViewIdByWindowWebContentsId = (webContentsId: number) => {
         return [...this.popoutWindows.keys()].find((id) => this.popoutWindows.get(id)?.browserWindow?.webContents.id === webContentsId);
+    };
+
+    /**
+     * Shows the popout that has this path, creating it if needed: a thread as a tile, anything else as a window
+     */
+    openPopout = (serverId: string, path: string, parentViewId: string, props: PopoutViewProps) => {
+        const server = ServerManager.getServer(serverId);
+        if (!server) {
+            return undefined;
+        }
+
+        const existingView = ViewManager.getViewsByServerId(serverId).
+            find((v) => isPopout(v) && v.initialPath === path);
+        if (existingView) {
+            const window = this.popoutWindows.get(existingView.id);
+            if (window) {
+                window.browserWindow.show();
+            } else {
+                TileManager.show(existingView.id);
+            }
+            return existingView.id;
+        }
+
+        this.debouncePopout = true;
+        setTimeout(() => {
+            this.debouncePopout = false;
+        }, POPOUT_RATE_LIMIT);
+
+        TileManager.makeRoom();
+        return ViewManager.createView(server, parseThreadPopoutPath(path) ? ViewType.TILE : ViewType.WINDOW, path, parentViewId, props)?.id;
     };
 
     private handleViewCreated = (viewId: string) => {
@@ -332,7 +368,7 @@ export class PopoutManager {
     };
 
     private handleCanPopout = () => {
-        return !ViewManager.isViewLimitReached();
+        return TileManager.canMakeRoom();
     };
 
     private handleOpenPopout = (event: IpcMainInvokeEvent, path: string, props: PopoutViewProps) => {
@@ -347,27 +383,7 @@ export class PopoutManager {
             return undefined;
         }
 
-        const server = ServerManager.getServer(view.serverId);
-        if (!server) {
-            return undefined;
-        }
-
-        const existingView = ViewManager.getViewsByServerId(view.serverId).
-            find((v) => v.type === ViewType.WINDOW && v.initialPath === path);
-        if (existingView) {
-            const window = this.popoutWindows.get(existingView.id);
-            if (window) {
-                window.browserWindow.show();
-            }
-            return existingView.id;
-        }
-
-        this.debouncePopout = true;
-        setTimeout(() => {
-            this.debouncePopout = false;
-        }, POPOUT_RATE_LIMIT);
-
-        return ViewManager.createView(server, ViewType.WINDOW, path, view.id, props)?.id;
+        return this.openPopout(view.serverId, path, view.id, props);
     };
 
     private handleCanUsePopoutOption = (_: IpcMainInvokeEvent, optionName: string) => {
@@ -401,7 +417,7 @@ export class PopoutManager {
     private handleSendToPopout = (event: IpcMainEvent, id: string, channel: string, ...args: unknown[]) => {
         const senderView = this.getSenderView(event);
         const popout = ViewManager.getView(id);
-        if (!senderView || popout?.type !== ViewType.WINDOW || popout.parentViewId !== senderView.id || popout.serverId !== senderView.serverId) {
+        if (!senderView || !isPopout(popout) || popout.parentViewId !== senderView.id || popout.serverId !== senderView.serverId) {
             log.debug('handleSendToPopout: sender is not the parent of the popout', {id});
             return;
         }
@@ -442,7 +458,7 @@ export class PopoutManager {
             return;
         }
 
-        if (ViewManager.getView(webContentsView.id)?.type !== ViewType.WINDOW) {
+        if (!isPopout(ViewManager.getView(webContentsView.id))) {
             return;
         }
 

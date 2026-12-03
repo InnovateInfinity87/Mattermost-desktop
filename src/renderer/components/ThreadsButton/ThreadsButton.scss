@@ -1,0 +1,30 @@
+.ThreadsButton {
+    align-items: center;
+    background: transparent;
+    border-radius: 4px;
+    border: none;
+    color: rgba(var(--center-channel-color-rgb), 0.56);
+    cursor: pointer;
+    display: flex;
+    gap: 2px;
+    justify-content: center;
+    margin: 4px;
+    padding: 0 6px;
+    -webkit-app-region: no-drag;
+
+    i {
+        font-size: 21px;
+        line-height: 21px;
+    }
+
+    &:hover, &:focus {
+        background-color: rgba(var(--button-bg-rgb), 0.08);
+        color: var(--link-color);
+    }
+
+    .ThreadsButton__count {
+        font-family: "Open Sans", sans-serif;
+        font-size: 12px;
+        font-weight: 600;
+    }
+}

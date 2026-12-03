@@ -13,6 +13,8 @@ import DeveloperModeIndicator from './DeveloperModeIndicator';
 import DownloadsDropdownButton from './DownloadsDropdown/DownloadsDropdownButton';
 import ServerDropdownButton from './ServerDropdownButton';
 import TabBar from './TabBar';
+import ThreadsButton from './ThreadsButton';
+import TileFrames from './TileFrames';
 
 import {playSound} from '../notificationSounds';
 
@@ -48,6 +50,7 @@ type State = {
     isDownloadsDropdownOpen: boolean;
     showDownloadsBadge: boolean;
     hasDownloads: boolean;
+    threadCount: number;
     developerMode: boolean;
     primaryTabId?: string;
     currentServer?: UniqueServer;
@@ -80,6 +83,7 @@ class MainPage extends React.PureComponent<Props, State> {
             isDownloadsDropdownOpen: false,
             showDownloadsBadge: false,
             hasDownloads: false,
+            threadCount: 0,
             developerMode: false,
             isViewLimitReached: false,
         };
@@ -336,6 +340,13 @@ class MainPage extends React.PureComponent<Props, State> {
             });
         });
 
+        window.desktop.onThreadsUpdated((threadCount) => {
+            this.setState({threadCount});
+        });
+
+        // The main process pushed the thread count and the tiles before anything here was listening
+        window.desktop.requestThreads();
+
         window.addEventListener('click', this.handleCloseDropdowns);
 
         window.desktop.isDeveloperModeEnabled().then((developerMode) => {
@@ -510,34 +521,38 @@ class MainPage extends React.PureComponent<Props, State> {
         }
 
         return (
-            <BasePage
-                appName={this.props.appName}
-                openMenu={this.props.openMenu}
-                title={window.process.platform !== 'linux' && this.state.servers.length === 0 ? this.props.appName : undefined}
-                errorState={errorState}
-                errorMessage={tabStatus?.extra?.error}
-                errorUrl={tabStatus?.extra?.url}
-            >
-                {activeServer && (
-                    <>
-                        <ServerDropdownButton
-                            isDisabled={this.state.modalOpen && !this.state.isServerModalOpen}
-                            activeServerName={activeServer.name}
-                            totalMentionCount={totalMentionCount}
-                            currentMentions={this.state.mentionsPerServer[this.state.activeServerId!] ?? 0}
-                            currentUnread={this.state.unreadsPerServer[this.state.activeServerId!] ?? false}
-                            hasUnreads={hasAnyUnreads}
-                            hasPendingModals={hasPendingModals}
-                            isMenuOpen={this.state.isMenuOpen}
-                        />
-                    </>
-                )}
-                {tabsRow}
-                <DeveloperModeIndicator
-                    developerMode={this.state.developerMode}
-                />
-                {downloadsDropdownButton}
-            </BasePage>
+            <>
+                <BasePage
+                    appName={this.props.appName}
+                    openMenu={this.props.openMenu}
+                    title={window.process.platform !== 'linux' && this.state.servers.length === 0 ? this.props.appName : undefined}
+                    errorState={errorState}
+                    errorMessage={tabStatus?.extra?.error}
+                    errorUrl={tabStatus?.extra?.url}
+                >
+                    {activeServer && (
+                        <>
+                            <ServerDropdownButton
+                                isDisabled={this.state.modalOpen && !this.state.isServerModalOpen}
+                                activeServerName={activeServer.name}
+                                totalMentionCount={totalMentionCount}
+                                currentMentions={this.state.mentionsPerServer[this.state.activeServerId!] ?? 0}
+                                currentUnread={this.state.unreadsPerServer[this.state.activeServerId!] ?? false}
+                                hasUnreads={hasAnyUnreads}
+                                hasPendingModals={hasPendingModals}
+                                isMenuOpen={this.state.isMenuOpen}
+                            />
+                        </>
+                    )}
+                    {tabsRow}
+                    <DeveloperModeIndicator
+                        developerMode={this.state.developerMode}
+                    />
+                    <ThreadsButton count={this.state.threadCount}/>
+                    {downloadsDropdownButton}
+                </BasePage>
+                <TileFrames/>
+            </>
         );
     }
 }

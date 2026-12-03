@@ -10,6 +10,7 @@ import type {DownloadedItem, DownloadedItems, DownloadsMenuOpenEventPayload} fro
 import type {UniqueServerWithPermissions, Permissions} from './permissions';
 import type {URLValidationResult} from './server';
 import type {SaveQueueItem} from './settings';
+import type {TileAction, TileLayout} from './threads';
 
 import type {Language} from '../../i18n/i18n';
 
@@ -49,6 +50,10 @@ declare global {
             closeDownloadsDropdown: () => void;
             closeDownloadsDropdownMenu: () => void;
             openDownloadsDropdown: () => void;
+            openThreadsMenu: () => void;
+            requestThreads: () => void;
+            tileAction: (viewId: string, action: TileAction) => void;
+            resizeTileSplit: (path: number[], index: number, fraction: number) => void;
             goBack: () => void;
             checkForUpdates: () => void;
             updateConfiguration: (saveQueueItems: SaveQueueItem[]) => void;
@@ -122,6 +127,8 @@ declare global {
             onShowDownloadsDropdownButtonBadge: (listener: () => void) => void;
             onHideDownloadsDropdownButtonBadge: (listener: () => void) => void;
             onUpdateDownloadsDropdown: (listener: (downloads: DownloadedItems, windowBounds: Rectangle, item: DownloadedItem) => void) => void;
+            onThreadsUpdated: (listener: (count: number) => void) => void;
+            onTilesUpdated: (listener: (layout: TileLayout) => void) => void;
             onAppMenuWillClose: (listener: () => void) => void;
             onFocusThreeDotMenu: (listener: () => void) => void;
             onUpdateMentionsForServer: (listener: (serverId: string, expired: boolean, mentions: number, unreads: boolean, hasPendingModal: boolean) => void) => void;

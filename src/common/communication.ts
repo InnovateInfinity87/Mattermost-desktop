@@ -271,6 +271,8 @@ export const GET_SESSION_ATTRIBUTES = 'get-session-attributes';
 // Thread events
 export const THREADS_UPDATED = 'threads-updated';
 export const OPEN_THREADS_MENU = 'open-threads-menu';
+export const REQUEST_THREADS = 'request-threads';
+export const HIDDEN_TAB_FOCUSED = 'hidden-tab-focused';
 export const TILES_UPDATED = 'tiles-updated';
 export const TILE_ACTION = 'tile-action';
 export const RESIZE_TILE_SPLIT = 'resize-tile-split';

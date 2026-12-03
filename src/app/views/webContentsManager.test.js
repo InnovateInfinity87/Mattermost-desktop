@@ -5,6 +5,7 @@ import {ipcMain, session} from 'electron';
 
 import AppState from 'common/appState';
 import ServerManager from 'common/servers/serverManager';
+import {ViewType} from 'common/views/MattermostView';
 import ViewManager from 'common/views/viewManager';
 import {flushCookiesStore} from 'main/app/utils';
 
@@ -121,6 +122,7 @@ jest.mock('common/servers/serverManager', () => {
         on: jest.fn((event, handler) => mockServerManager.on(event, handler)),
         emit: jest.fn((event, ...args) => mockServerManager.emit(event, ...args)),
         setLoggedIn: jest.fn(),
+        updateTheme: jest.fn(),
         getServerLog: () => ({
             error: jest.fn(),
             warn: jest.fn(),
@@ -486,6 +488,36 @@ describe('app/views/webContentsManager', () => {
         it('should clear cache but not reload when view is null', () => {
             webContentsManager.clearCacheAndReloadView(null);
             expect(session.defaultSession.clearCache).toHaveBeenCalled();
+        });
+    });
+
+    describe('theme of the server', () => {
+        const webContentsManager = new WebContentsManager();
+        const event = {sender: {id: 1}};
+        const theme = {sidebarBg: '#000'};
+
+        beforeEach(() => {
+            jest.clearAllMocks();
+            webContentsManager.webContentsIdToView.set(1, {id: 'view-1', serverId: 'server-1'});
+        });
+
+        it('should follow the theme of a tab', () => {
+            ViewManager.getView.mockReturnValue({type: ViewType.TAB});
+
+            webContentsManager.handleUpdateServerTheme(event, theme);
+            webContentsManager.handleUpdateTheme(event, theme);
+
+            expect(ServerManager.updateTheme).toHaveBeenCalledTimes(2);
+            expect(ServerManager.updateTheme).toHaveBeenCalledWith('server-1', theme);
+        });
+
+        it('should not follow the theme of a tile', () => {
+            ViewManager.getView.mockReturnValue({type: ViewType.TILE});
+
+            webContentsManager.handleUpdateServerTheme(event, theme);
+            webContentsManager.handleUpdateTheme(event, theme);
+
+            expect(ServerManager.updateTheme).not.toHaveBeenCalled();
         });
     });
 });

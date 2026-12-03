@@ -19,6 +19,12 @@ export type Thread = {
     viewId?: string;
 };
 
+// What threads.json keeps of a pinned thread
+export type PinnedThread = Pick<Thread, 'path' | 'title' | 'channelId' | 'channelName'>;
+
+// Keyed by server URL, as server ids do not survive a restart
+export type PinnedThreads = Record<string, PinnedThread[]>;
+
 export type TileAction = 'focus' | 'pin' | 'minimize' | 'window' | 'close';
 
 export type TileFrame = {
@@ -40,6 +46,10 @@ export type TileGutter = {
     index: number;
     direction: 'h' | 'v';
     bounds: Rectangle;
+
+    // A pointer at `start + (fraction * length)` on the split axis asks for the boundary at `fraction` of the two children
+    start: number;
+    length: number;
 };
 
 export type TileLayout = {

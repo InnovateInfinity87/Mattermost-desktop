@@ -4,6 +4,7 @@
 import type {BrowserWindow, Input, MenuItem, MenuItemConstructorOptions} from 'electron';
 import {clipboard, Menu} from 'electron';
 
+import ThreadManager from 'app/threads/threadManager';
 import WebContentsManager from 'app/views/webContentsManager';
 import PopoutManager from 'app/windows/popoutManager';
 import {Logger} from 'common/log';
@@ -47,7 +48,7 @@ function createTemplate(viewId: string) {
             label: isWindow ? localizeMessage('main.menus.popoutMenu.moveToMainWindow', 'Move to main window') : localizeMessage('main.menus.popoutMenu.moveToNewWindow', 'Move to new window'),
             click() {
                 if (isWindow) {
-                    ViewManager.updateViewType(viewId, ViewType.TAB);
+                    ViewManager.updateViewType(viewId, ThreadManager.getThreadByViewId(viewId) ? ViewType.TILE : ViewType.TAB);
                 } else {
                     ViewManager.updateViewType(viewId, ViewType.WINDOW);
                 }
