@@ -170,6 +170,11 @@ describe('common/tiling/layout', () => {
     });
 
     describe('move', () => {
+        it('should enter a group of the same orientation at the edge it comes from', () => {
+            expect(shape(move(h(['a', h(['b', 'c'])]), 'a', 'right'))).toBe('h[a b c]');
+            expect(shape(move(h([h(['b', 'c']), 'a']), 'a', 'left'))).toBe('h[b c a]');
+        });
+
         it('should swap with an adjacent leaf, sizes travelling with the leaves', () => {
             const root = h([TAB_LEAF, 'a', 'b'], [0.5, 0.3, 0.2]);
             expect(move(root, 'a', 'right')).toEqual(h([TAB_LEAF, 'b', 'a'], [0.5, 0.2, 0.3]));
@@ -323,16 +328,17 @@ describe('common/tiling/layout', () => {
             expect(toggleSplit(v([TAB_LEAF, 'a'], [0.7, 0.3]), TAB_LEAF)).toEqual(h([TAB_LEAF, 'a'], [0.7, 0.3]));
         });
 
-        it('should flatten into a parent of the new orientation', () => {
-            const root = toggleSplit(h([TAB_LEAF, v(['a', 'b'], [0.25, 0.75])], [0.6, 0.4]), 'a');
-            expect(shape(root)).toBe('h[tab a b]');
-            expectSizes(sizesOf(root), [0.6, 0.1, 0.3]);
+        it('should keep a group of the new orientation, so that toggling back restores the layout', () => {
+            const root = h([TAB_LEAF, v(['a', 'b', 'c'])], [0.6, 0.4]);
+            const toggled = toggleSplit(root, TAB_LEAF);
+            expect(shape(toggled)).toBe('v[tab v[a b c]]');
+            expect(toggleSplit(toggled, TAB_LEAF)).toEqual(root);
         });
 
-        it('should flatten children of the new orientation', () => {
-            const root = toggleSplit(nested, 'a');
-            expect(shape(root)).toBe('h[tab a b c]');
-            expectSizes(sizesOf(root), [0.6, 0.2, 0.1, 0.1]);
+        it('should keep the toggled split as a group inside a parent of the new orientation', () => {
+            const toggled = toggleSplit(nested, 'a');
+            expect(shape(toggled)).toBe('h[tab h[a h[b c]]]');
+            expect(toggleSplit(toggled, 'a')).toEqual(nested);
         });
 
         it('should be a no-op for a lone or unknown leaf', () => {

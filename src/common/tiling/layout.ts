@@ -65,7 +65,9 @@ function without(split: Split, index: number): Split {
     return {dir: split.dir, children: split.children.toSpliced(index, 1), sizes: split.sizes.toSpliced(index, 1)};
 }
 
-// Drops empty splits, collapses single-child splits, flattens same-orientation nesting and rescales sizes to sum to 1
+// Drops empty splits, collapses single-child splits and rescales sizes to sum to 1. A split left with one child
+// gives way to that child, which merges into the parent if it has the parent's orientation; a group that was
+// already nested in a split of its own orientation stays, as in i3, so that toggling a split back restores it.
 function normalize(node: LayoutNode): LayoutNode | undefined {
     if (typeof node === 'string') {
         return node;
@@ -74,7 +76,8 @@ function normalize(node: LayoutNode): LayoutNode | undefined {
     const sizes: number[] = [];
     node.children.forEach((child, i) => {
         const normalized = normalize(child);
-        if (typeof normalized === 'object' && normalized.dir === node.dir) {
+        const collapsed = typeof child === 'string' || child.dir !== node.dir;
+        if (collapsed && typeof normalized === 'object' && normalized.dir === node.dir) {
             children.push(...normalized.children);
             sizes.push(...normalized.sizes.map((size) => size * node.sizes[i]));
         } else if (normalized) {
@@ -185,7 +188,9 @@ export function move(root: LayoutNode, id: string, direction: Direction): Layout
 
     // Nothing below is normalized until the end, so that the indexes in `path` stay valid
     if (sibling) {
-        const entered = {...parent, children: parent.children.with(index + step, add(sibling, sibling.children.length, id))};
+        // A group of the same orientation is entered at the edge it is approached from
+        const at = sibling.dir === dir && step > 0 ? 0 : sibling.children.length;
+        const entered = {...parent, children: parent.children.with(index + step, add(sibling, at, id))};
         return normalize(replaceAt(root, parentPath, without(entered, index)))!;
     }
     let depth = path.length - 2;
