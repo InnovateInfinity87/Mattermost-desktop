@@ -67,6 +67,9 @@ const MOBILE_WIDTH = 768;
 const CHANNEL_MIN_WIDTH = MOBILE_WIDTH + (4 * TILE_GAP);
 const RESIZE_STEP = 0.05;
 
+// The frame of a tile shows the title of the thread, which the header of the web app's thread page would repeat
+const THREAD_HEADER_CSS = '#thread-pane-container > .ThreadPane___header {display: none !important;}';
+
 const log = new Logger('TileManager');
 
 const isSameRectangle = (a: Electron.Rectangle, b: Electron.Rectangle) => {
@@ -513,6 +516,13 @@ export class TileManager extends EventEmitter {
         };
         const updateTargetURL = (url: string) => mainWindow.showURLView(url);
 
+        // Inserted styles do not survive a load of the page, hence on every dom-ready
+        let headerCSS: Promise<string> | undefined;
+        const hideHeader = () => {
+            headerCSS = webContents.insertCSS(THREAD_HEADER_CSS);
+            headerCSS.catch((error) => log.warn('hideHeader', {viewId: view.id, error}));
+        };
+
         // A view that has loaded is given the whole window by MattermostWebContentsView
         const loadSuccess = () => {
             const bounds = this.shown.get(view.id);
@@ -527,6 +537,8 @@ export class TileManager extends EventEmitter {
         webContentsView.on(UPDATE_TARGET_URL, updateTargetURL);
         webContents.on('focus', focus);
         webContents.on('blur', this.applyTiles);
+        webContents.on('dom-ready', hideHeader);
+        hideHeader();
         if (process.platform !== 'darwin') {
             // @ts-expect-error: The type is wrong on Electrons side
             webContents.on('before-input-event', mainWindow.handleAltKeyPressed);
@@ -539,6 +551,10 @@ export class TileManager extends EventEmitter {
             webContentsView.off(UPDATE_TARGET_URL, updateTargetURL);
             webContents.off('focus', focus);
             webContents.off('blur', this.applyTiles);
+            webContents.off('dom-ready', hideHeader);
+
+            // A thread moving to its own window has no frame of a tile to replace its header
+            headerCSS?.then((key) => (webContents.isDestroyed() ? undefined : webContents.removeInsertedCSS(key))).catch(() => {});
 
             // @ts-expect-error: The type is wrong on Electrons side
             webContents.off('before-input-event', mainWindow.handleAltKeyPressed);

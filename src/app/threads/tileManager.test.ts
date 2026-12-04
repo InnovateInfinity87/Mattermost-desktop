@@ -144,7 +144,12 @@ const tabBounds = {x: 0, y: 40, width: 798, height: 800};
 const tileBounds = {x: 802, y: 40, width: 798, height: 800};
 
 const createWebContentsView = (id: string) => {
-    const webContents = Object.assign(new EventEmitter(), {id: Number(id.replace(/\D/g, ''))});
+    const webContents = Object.assign(new EventEmitter(), {
+        id: Number(id.replace(/\D/g, '')),
+        insertCSS: jest.fn(() => Promise.resolve(`css-${id}`)),
+        removeInsertedCSS: jest.fn(() => Promise.resolve()),
+        isDestroyed: jest.fn(() => false),
+    });
     return Object.assign(new EventEmitter(), {
         id,
         webContents,
@@ -393,6 +398,19 @@ describe('app/threads/tileManager', () => {
             expect(getLayout()).toEqual({tiles: [], gutters: []});
             expect(view.eventNames()).toEqual([]);
             expect(view.webContents.eventNames()).toEqual([]);
+        });
+
+        it('should hide the header of the thread page while it is a tile, after every load of the page', async () => {
+            const view = createTile('view-1');
+            expect(view.webContents.insertCSS).toHaveBeenCalledWith(expect.stringContaining('.ThreadPane___header'));
+
+            view.webContents.emit('dom-ready');
+            expect(view.webContents.insertCSS).toHaveBeenCalledTimes(2);
+
+            ViewManager.emit(VIEW_TYPE_REMOVED, 'view-1', ViewType.TILE);
+            await Promise.resolve();
+            await Promise.resolve();
+            expect(view.webContents.removeInsertedCSS).toHaveBeenCalledWith('css-view-1');
         });
 
         it('should leave the frame of a view that failed to load empty until it is reloaded', () => {
