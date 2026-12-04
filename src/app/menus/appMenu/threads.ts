@@ -125,10 +125,10 @@ export function openThreadsMenu() {
 function createCommandsTemplate(threads = getCurrentThreads()): MenuItemConstructorOptions[] {
     const enabled = threads.some((thread) => thread.viewId);
 
-    // On Windows, Ctrl+Alt is also AltGr, so Ctrl+Alt+letter would take characters such as € or @ from the keyboard:
-    // the commands are on Alt there, as in Windows tiling managers
-    const windows = process.platform === 'win32';
-    const modifier = windows ? 'Alt' : 'Ctrl+Alt';
+    // On Windows and Linux, Ctrl+Alt is also AltGr, so Ctrl+Alt+letter would take characters such as € or @ from the
+    // keyboard: the commands are on Alt there, as in i3 and Windows tiling managers
+    const mac = process.platform === 'darwin';
+    const modifier = mac ? 'Ctrl+Alt' : 'Alt';
     const command = (label: string, key: string, click: () => void): MenuItemConstructorOptions => ({
         label,
         accelerator: `${modifier}+${key}`,
@@ -136,11 +136,11 @@ function createCommandsTemplate(threads = getCurrentThreads()): MenuItemConstruc
         click,
     });
 
-    // An item takes one accelerator, the arrow key gets a hidden twin. Not on Windows, where Alt with an arrow key
+    // An item takes one accelerator, the arrow key gets a hidden twin. Only on macOS: elsewhere Alt with an arrow key
     // already goes back and forward in the history and moves between channels in Mattermost.
     const withArrow = (label: string, key: string, arrow: string, click: () => void): MenuItemConstructorOptions[] => [
         command(label, key, click),
-        ...(windows ? [] : [{...command(label, arrow, click), visible: false}]),
+        ...(mac ? [{...command(label, arrow, click), visible: false}] : []),
     ];
 
     return [

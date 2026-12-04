@@ -263,7 +263,7 @@ describe('app/menus/appMenu/threads', () => {
         const commands = (menu) => menu.submenu.filter((item) => item.accelerator);
         const originalPlatform = process.platform;
 
-        // The shortcuts depend on the platform, the tests below expect those of macOS and Linux unless they say otherwise
+        // The shortcuts depend on the platform, the tests below expect those of macOS unless they say otherwise
         beforeEach(() => {
             Object.defineProperty(process, 'platform', {value: 'darwin'});
         });
@@ -328,8 +328,8 @@ describe('app/menus/appMenu/threads', () => {
             ]);
         });
 
-        it('should use Alt on Windows, where Ctrl+Alt is AltGr, without the arrow keys', () => {
-            const accelerators = onPlatform('win32', () => commands(createThreadsMenu()).map((item) => item.accelerator));
+        it.each(['win32', 'linux'])('should use Alt on %s, where Ctrl+Alt is AltGr, without the arrow keys', (platform) => {
+            const accelerators = onPlatform(platform, () => commands(createThreadsMenu()).map((item) => item.accelerator));
 
             expect(accelerators).toEqual([
                 'Alt+D',
