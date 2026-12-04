@@ -13,6 +13,8 @@ import {
     isCallsPopOutURL,
     isTrustedURL,
     parseThreadPopoutPath,
+    getTeamName,
+    getThreadPopoutPath,
 } from 'common/utils/url';
 
 describe('common/utils/url', () => {
@@ -351,6 +353,36 @@ describe('common/utils/url', () => {
                 new URL('http://example.org//path\\(a\\+\\)\\+/team/com.mattermost.calls/expanded/callid'),
                 'callid',
             )).toBe(false);
+        });
+    });
+
+    describe('getTeamName', () => {
+        it('should return the first path segment after the server path', () => {
+            expect(getTeamName(new URL('https://server.com/'), new URL('https://server.com/team-a/channels/town-square'))).toBe('team-a');
+            expect(getTeamName(new URL('https://server.com/sub/'), new URL('https://server.com/sub/team-a/messages/@user'))).toBe('team-a');
+        });
+
+        it('should return undefined for a page outside a team', () => {
+            expect(getTeamName(new URL('https://server.com/'), new URL('https://server.com/'))).toBeUndefined();
+            expect(getTeamName(new URL('https://server.com/sub/'), new URL('https://server.com/other/team-a/channels/x'))).toBeUndefined();
+        });
+    });
+
+    describe('getThreadPopoutPath', () => {
+        const postId = 'abcdefghijklmnopqrstuvwxyz';
+
+        it('should build the path the web app opens the thread popout with', () => {
+            expect(getThreadPopoutPath(new URL('https://server.com/'), new URL('https://server.com/team-a/channels/x'), postId)).toBe(`/_popout/thread/team-a/${postId}`);
+            expect(getThreadPopoutPath(new URL('https://server.com/sub'), new URL('https://server.com/sub/team-a/channels/x'), postId)).toBe(`/sub/_popout/thread/team-a/${postId}`);
+        });
+
+        it('should round-trip through parseThreadPopoutPath', () => {
+            const path = getThreadPopoutPath(new URL('https://server.com/sub/'), new URL('https://server.com/sub/team-a/channels/x'), postId);
+            expect(parseThreadPopoutPath(path)).toEqual({teamName: 'team-a', postId});
+        });
+
+        it('should return undefined for a page outside a team', () => {
+            expect(getThreadPopoutPath(new URL('https://server.com/'), new URL('https://server.com/'), postId)).toBeUndefined();
         });
     });
 

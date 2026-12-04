@@ -55,6 +55,9 @@ import {
     POPOUT_CLOSED,
     WINDOW_CLOSE,
     UPDATE_POPOUT_TITLE_TEMPLATE,
+    GET_OPEN_THREADS_AS_TILES,
+    OPEN_THREADS_AS_TILES_CHANGED,
+    OPEN_SIDEBAR_THREAD_AS_TILE,
 } from 'common/communication';
 
 import type {ExternalAPI} from 'types/externalAPI';
@@ -196,6 +199,46 @@ window.addEventListener('focusin', (event) => {
 window.addEventListener('focus', () => {
     shouldSecureInput(document.activeElement, true);
 });
+
+// With the setting to open threads as tiles on, a thread opened in the right-hand sidebar moves to a tile.
+// The sidebar is hidden from the first frame it shows a thread, before its root post is there to name the thread,
+// then closed once the tile is open, or shown as usual if the thread cannot go to a tile.
+let movingPostId: string | undefined;
+const sidebarThreadObserver = new MutationObserver(() => {
+    const sidebar = document.getElementById('sidebar-right');
+    if (!sidebar?.querySelector('.ThreadViewer')) {
+        movingPostId = undefined;
+        return;
+    }
+    const postId = sidebar.querySelector('[id^="RHS_ROOT_time_"]')?.id.slice('RHS_ROOT_time_'.length);
+    if (postId && postId === movingPostId) {
+        return;
+    }
+
+    sidebar.style.visibility = 'hidden';
+    if (!postId) {
+        return;
+    }
+    movingPostId = postId;
+    ipcRenderer.invoke(OPEN_SIDEBAR_THREAD_AS_TILE, postId).then((moved) => {
+        if (moved) {
+            sidebar.querySelector<HTMLElement>('.sidebar--right__close')?.click();
+        }
+    }).finally(() => {
+        sidebar.style.visibility = '';
+    });
+});
+
+// Popout pages, a tile included, keep their sidebar
+const setOpenThreadsAsTiles = (enabled: boolean) => {
+    if (enabled && !window.location.pathname.includes('/_popout/')) {
+        sidebarThreadObserver.observe(document, {childList: true, subtree: true});
+    } else {
+        sidebarThreadObserver.disconnect();
+    }
+};
+ipcRenderer.invoke(GET_OPEN_THREADS_AS_TILES).then(setOpenThreadsAsTiles);
+ipcRenderer.on(OPEN_THREADS_AS_TILES_CHANGED, (_, enabled) => setOpenThreadsAsTiles(enabled));
 
 // exit fullscreen embedded elements like youtube - https://mattermost.atlassian.net/browse/MM-19226
 ipcRenderer.on('exit-fullscreen', () => {

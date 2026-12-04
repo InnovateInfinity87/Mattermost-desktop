@@ -20,7 +20,7 @@ To add a menu item: find the appropriate factory function in `appMenu/` (e.g., `
 
 ### Threads (`threads/`)
 
-A thread popout (`/_popout/thread/{team}/{postId}`, see `parseThreadPopoutPath`) is tracked as a thread and opens as a tile in the main window instead of its own window.
+A thread popout (`/_popout/thread/{team}/{postId}`, see `parseThreadPopoutPath`) is tracked as a thread. With the `openThreadsAsTiles` setting on, it opens as a tile in the main window instead of its own window, and the external preload moves a thread opened in the web app's right-hand sidebar to a tile (`OPEN_SIDEBAR_THREAD_AS_TILE`); with it off, threads behave as upstream.
 
 - **`ThreadManager`** (`threads/threadManager.ts`): Registry of the threads that have a view (tile, minimized tile or window) or are pinned. Fetches the root post once for the title and channel, persists pins in `threads.json` keyed by server URL, and emits `THREADS_UPDATED`.
 - **`TileManager`** (`threads/tileManager.ts`): Owns `ViewType.TILE`. Keeps one layout tree per server (`common/tiling/layout.ts`), places the tiles and, through `TabManager.setTabBoundsProvider`, the active tab, and implements the i3-style commands (focus, move, resize, split, zoom, minimize, tile ⇄ window). Sends `TILES_UPDATED` and the thread count to the main window renderer, which draws the tile headers and resize gutters (`TileFrames`, `ThreadsButton`). The renderer asks for both with `REQUEST_THREADS` once it listens. `TileManager.init()` (called from `initialize.ts`) registers the bounds provider: the module is evaluated before `TabManager` because of the import cycle through `PopoutManager`, so its constructor must not touch `TabManager`.

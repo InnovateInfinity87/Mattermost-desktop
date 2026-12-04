@@ -256,6 +256,24 @@ const definition: (intl: IntlShape) => Promise<SettingsDefinition> = async (intl
                         defaultValue: (await window.desktop.getLocalConfiguration()).viewLimit,
                     },
                 },
+                {
+                    id: 'openThreadsAsTiles',
+                    component: CheckSetting,
+                    props: {
+                        label: (
+                            <FormattedMessage
+                                id='renderer.components.settingsPage.openThreadsAsTiles'
+                                defaultMessage='Open threads as tiles'
+                            />
+                        ),
+                        subLabel: (
+                            <FormattedMessage
+                                id='renderer.components.settingsPage.openThreadsAsTiles.description'
+                                defaultMessage='If enabled, opening a thread shows it as a tile next to the channel, which you can arrange from the Threads menu. If disabled, threads open in the sidebar and pop out to their own window.'
+                            />
+                        ),
+                    },
+                },
             ],
         },
         notifications: {

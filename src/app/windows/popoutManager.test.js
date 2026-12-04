@@ -20,7 +20,9 @@ import {
     VIEW_REMOVED,
     VIEW_TYPE_REMOVED,
     VIEW_TYPE_ADDED,
+    OPEN_THREADS_AS_TILES_CHANGED,
 } from 'common/communication';
+import Config from 'common/config';
 import ServerManager from 'common/servers/serverManager';
 import {TAB_BAR_HEIGHT, DEFAULT_RHS_WINDOW_WIDTH} from 'common/utils/constants';
 import {ViewType} from 'common/views/MattermostView';
@@ -42,6 +44,7 @@ jest.mock('app/views/webContentsManager', () => ({
     getView: jest.fn(),
     getViewByWebContentsId: jest.fn(),
     clearCacheAndReloadView: jest.fn(),
+    sendToAllViews: jest.fn(),
 }));
 jest.mock('app/mainWindow/mainWindow', () => ({
     get: jest.fn(),
@@ -151,6 +154,8 @@ jest.mock('app/threads/tileManager', () => ({
 
 jest.mock('common/config', () => ({
     useNativeTitleBar: false,
+    openThreadsAsTiles: true,
+    on: jest.fn(),
 }));
 
 describe('PopoutManager', () => {
@@ -996,6 +1001,18 @@ describe('PopoutManager', () => {
             expect(result).toBe('new-popout-id');
         });
 
+        it('should create a thread as a window when threads do not open as tiles', () => {
+            Config.openThreadsAsTiles = false;
+            ServerManager.getServer.mockReturnValue(mockServer);
+            ViewManager.getViewsByServerId.mockReturnValue([]);
+            ViewManager.createView.mockReturnValue(mockNewView);
+
+            popoutManager.openPopout('test-server-id', threadPath, 'parent-view-id', {});
+
+            expect(ViewManager.createView).toHaveBeenCalledWith(mockServer, ViewType.WINDOW, threadPath, 'parent-view-id', {});
+            Config.openThreadsAsTiles = true;
+        });
+
         it('should debounce rapid popout requests using timeout', () => {
             jest.useFakeTimers();
 
@@ -1303,6 +1320,71 @@ describe('PopoutManager', () => {
             popoutManager.handleUpdatePopoutTitleTemplate(mockEvent, '{channelName}');
 
             expect(ViewManager.updateViewTitleTemplate).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('handleOpenSidebarThreadAsTile', () => {
+        const popoutManager = new PopoutManager();
+        const postId = 'abcdefghijklmnopqrstuvwxyz';
+        const mockEvent = {sender: {id: 123}};
+        const pageView = {id: 'tab-id', serverId: 'server-id', currentURL: new URL('https://server.com/sub/team-a/channels/town-square')};
+        const server = {id: 'server-id', url: new URL('https://server.com/sub/')};
+
+        beforeEach(() => {
+            jest.clearAllMocks();
+            popoutManager.debouncePopout = false;
+            Config.openThreadsAsTiles = true;
+            WebContentsManager.getViewByWebContentsId.mockReturnValue(pageView);
+            ViewManager.getView.mockReturnValue({id: 'tab-id', serverId: 'server-id', type: ViewType.TAB});
+            ServerManager.getServer.mockReturnValue(server);
+            ViewManager.getViewsByServerId.mockReturnValue([]);
+            ViewManager.createView.mockReturnValue({id: 'tile-id'});
+        });
+
+        it('should open the thread as a tile at the popout path of the team of the page', () => {
+            expect(popoutManager.handleOpenSidebarThreadAsTile(mockEvent, postId)).toBe(true);
+            expect(ViewManager.createView).toHaveBeenCalledWith(server, ViewType.TILE, `/sub/_popout/thread/team-a/${postId}`, 'tab-id', {isRHS: true});
+        });
+
+        it('should leave the thread in the sidebar when threads do not open as tiles', () => {
+            Config.openThreadsAsTiles = false;
+            expect(popoutManager.handleOpenSidebarThreadAsTile(mockEvent, postId)).toBe(false);
+            expect(ViewManager.createView).not.toHaveBeenCalled();
+            Config.openThreadsAsTiles = true;
+        });
+
+        it('should leave the thread in the sidebar of a tile', () => {
+            ViewManager.getView.mockReturnValue({id: 'tab-id', serverId: 'server-id', type: ViewType.TILE});
+            expect(popoutManager.handleOpenSidebarThreadAsTile(mockEvent, postId)).toBe(false);
+        });
+
+        it('should leave the thread in the sidebar of a page without a team', () => {
+            WebContentsManager.getViewByWebContentsId.mockReturnValue({...pageView, currentURL: new URL('https://server.com/sub/')});
+            expect(popoutManager.handleOpenSidebarThreadAsTile(mockEvent, postId)).toBe(false);
+        });
+
+        it('should leave the thread in the sidebar when no view can be created', () => {
+            ViewManager.createView.mockReturnValue(undefined);
+            expect(popoutManager.handleOpenSidebarThreadAsTile(mockEvent, postId)).toBe(false);
+        });
+    });
+
+    describe('handleConfigUpdate', () => {
+        it('should tell the server pages when the setting to open threads as tiles changes, and only then', () => {
+            const manager = new PopoutManager();
+            jest.clearAllMocks();
+            Config.openThreadsAsTiles = true;
+
+            manager.handleConfigUpdate();
+            manager.handleConfigUpdate();
+            Config.openThreadsAsTiles = false;
+            manager.handleConfigUpdate();
+
+            expect(WebContentsManager.sendToAllViews.mock.calls).toEqual([
+                [OPEN_THREADS_AS_TILES_CHANGED, true],
+                [OPEN_THREADS_AS_TILES_CHANGED, false],
+            ]);
+            Config.openThreadsAsTiles = true;
         });
     });
 

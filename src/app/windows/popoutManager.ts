@@ -39,13 +39,16 @@ import {
     UPDATE_TARGET_URL,
     WINDOW_CLOSE,
     UPDATE_POPOUT_TITLE_TEMPLATE,
+    GET_OPEN_THREADS_AS_TILES,
+    OPEN_THREADS_AS_TILES_CHANGED,
+    OPEN_SIDEBAR_THREAD_AS_TILE,
 } from 'common/communication';
 import Config from 'common/config';
 import {POPOUT_RATE_LIMIT} from 'common/constants';
 import {Logger} from 'common/log';
 import ServerManager from 'common/servers/serverManager';
 import {DEFAULT_RHS_WINDOW_WIDTH, TAB_BAR_HEIGHT} from 'common/utils/constants';
-import {parseThreadPopoutPath} from 'common/utils/url';
+import {getThreadPopoutPath, parseThreadPopoutPath} from 'common/utils/url';
 import {ipcValidate, popoutViewPropsSchema} from 'common/Validator';
 import type {MattermostView} from 'common/views/MattermostView';
 import {ViewType} from 'common/views/MattermostView';
@@ -65,6 +68,7 @@ export class PopoutManager {
     private popoutListeners: Map<string, () => void>;
 
     private debouncePopout: boolean;
+    private openThreadsAsTiles?: boolean;
 
     constructor() {
         this.popoutWindows = new Map();
@@ -89,6 +93,12 @@ export class PopoutManager {
             this.handleUpdatePopoutTitleTemplate,
             [Joi.string().required()],
         ));
+        ipcMain.handle(GET_OPEN_THREADS_AS_TILES, () => Config.openThreadsAsTiles);
+        ipcMain.handle(OPEN_SIDEBAR_THREAD_AS_TILE, ipcValidate(
+            this.handleOpenSidebarThreadAsTile,
+            [Joi.string().regex(/^[a-z0-9]{26}$/).required()],
+        ));
+        Config.on('update', this.handleConfigUpdate);
 
         ViewManager.on(VIEW_CREATED, this.handleViewCreated);
         ViewManager.on(VIEW_REMOVED, this.handleViewRemoved);
@@ -112,7 +122,8 @@ export class PopoutManager {
     };
 
     /**
-     * Shows the popout that has this path, creating it if needed: a thread as a tile, anything else as a window
+     * Shows the popout that has this path, creating it if needed: a thread as a tile when the setting
+     * to open threads as tiles is on, anything else as a window
      */
     openPopout = (serverId: string, path: string, parentViewId: string, props: PopoutViewProps) => {
         const server = ServerManager.getServer(serverId);
@@ -138,7 +149,8 @@ export class PopoutManager {
         }, POPOUT_RATE_LIMIT);
 
         TileManager.makeRoom();
-        return ViewManager.createView(server, parseThreadPopoutPath(path) ? ViewType.TILE : ViewType.WINDOW, path, parentViewId, props)?.id;
+        const type = Config.openThreadsAsTiles && parseThreadPopoutPath(path) ? ViewType.TILE : ViewType.WINDOW;
+        return ViewManager.createView(server, type, path, parentViewId, props)?.id;
     };
 
     private handleViewCreated = (viewId: string) => {
@@ -384,6 +396,27 @@ export class PopoutManager {
         }
 
         return this.openPopout(view.serverId, path, view.id, props);
+    };
+
+    // A thread shown in the right-hand sidebar of a server page, which the page moves to a tile when this succeeds
+    private handleOpenSidebarThreadAsTile = (event: IpcMainInvokeEvent, postId: string) => {
+        const webContentsView = this.getSenderView(event);
+        const view = webContentsView && ViewManager.getView(webContentsView.id);
+        const server = view && ServerManager.getServer(view.serverId);
+        if (!Config.openThreadsAsTiles || !server || !webContentsView?.currentURL || view.type === ViewType.TILE) {
+            return false;
+        }
+
+        const path = getThreadPopoutPath(server.url, webContentsView.currentURL, postId);
+        return Boolean(path && this.openPopout(view.serverId, path, view.id, {isRHS: true}));
+    };
+
+    // The server pages follow the setting live, they only watch their sidebar while it is on
+    private handleConfigUpdate = () => {
+        if (Config.openThreadsAsTiles !== this.openThreadsAsTiles) {
+            this.openThreadsAsTiles = Config.openThreadsAsTiles;
+            WebContentsManager.sendToAllViews(OPEN_THREADS_AS_TILES_CHANGED, this.openThreadsAsTiles);
+        }
     };
 
     private handleCanUsePopoutOption = (_: IpcMainInvokeEvent, optionName: string) => {

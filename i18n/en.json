@@ -313,6 +313,8 @@
   "renderer.components.settingsPage.minimizeToTray": "Leave app running in notification area when application window is closed",
   "renderer.components.settingsPage.minimizeToTray.description": "If enabled, the app stays running in the notification area after app window is closed.",
   "renderer.components.settingsPage.notifications": "Notifications",
+  "renderer.components.settingsPage.openThreadsAsTiles": "Open threads as tiles",
+  "renderer.components.settingsPage.openThreadsAsTiles.description": "If enabled, opening a thread shows it as a tile next to the channel, which you can arrange from the Threads menu. If disabled, threads open in the sidebar and pop out to their own window.",
   "renderer.components.settingsPage.saving": "Saving...",
   "renderer.components.settingsPage.servers": "Servers",
   "renderer.components.settingsPage.serverSetting.addAServer": "Add a server",

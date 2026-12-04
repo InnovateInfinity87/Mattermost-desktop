@@ -161,6 +161,9 @@ export class Config extends EventEmitter {
     get startInFullscreen() {
         return this.combinedData?.startInFullscreen ?? defaultPreferences.startInFullscreen;
     }
+    get openThreadsAsTiles() {
+        return this.combinedData?.openThreadsAsTiles ?? defaultPreferences.openThreadsAsTiles;
+    }
     get enableServerManagement() {
         return this.combinedData?.enableServerManagement ?? buildConfig.enableServerManagement;
     }
