@@ -261,6 +261,16 @@ describe('app/menus/appMenu/threads', () => {
 
     describe('createThreadsMenu', () => {
         const commands = (menu) => menu.submenu.filter((item) => item.accelerator);
+        const originalPlatform = process.platform;
+
+        // The shortcuts depend on the platform, the tests below expect those of macOS and Linux unless they say otherwise
+        beforeEach(() => {
+            Object.defineProperty(process, 'platform', {value: 'darwin'});
+        });
+
+        afterEach(() => {
+            Object.defineProperty(process, 'platform', {value: originalPlatform});
+        });
 
         it('should list the threads before the commands', () => {
             ThreadManager.getThreads.mockReturnValue([thread('zebra', {viewId: 'tile-1'})]);
@@ -272,8 +282,18 @@ describe('app/menus/appMenu/threads', () => {
             expect(labels(menu.submenu).slice(0, 4)).toEqual(['Town Square', '▣ zebra', 'separator', 'Show Thread List']);
         });
 
+        const onPlatform = (platform, run) => {
+            const original = process.platform;
+            Object.defineProperty(process, 'platform', {value: platform});
+            try {
+                return run();
+            } finally {
+                Object.defineProperty(process, 'platform', {value: original});
+            }
+        };
+
         it('should bind every shortcut once', () => {
-            const accelerators = commands(createThreadsMenu()).map((item) => item.accelerator);
+            const accelerators = onPlatform('darwin', () => commands(createThreadsMenu()).map((item) => item.accelerator));
 
             expect(accelerators).toEqual([
                 'Ctrl+Alt+D',
@@ -305,6 +325,34 @@ describe('app/menus/appMenu/threads', () => {
                 'Ctrl+Alt+E',
                 'Ctrl+Alt+F',
                 'Ctrl+Alt+C',
+            ]);
+        });
+
+        it('should use Alt on Windows, where Ctrl+Alt is AltGr, without the arrow keys', () => {
+            const accelerators = onPlatform('win32', () => commands(createThreadsMenu()).map((item) => item.accelerator));
+
+            expect(accelerators).toEqual([
+                'Alt+D',
+                'Alt+P',
+                'Alt+Shift+-',
+                'Alt+-',
+                'Alt+Shift+Space',
+                'Alt+Shift+Q',
+                'Alt+H',
+                'Alt+J',
+                'Alt+K',
+                'Alt+L',
+                'Alt+Shift+H',
+                'Alt+Shift+J',
+                'Alt+Shift+K',
+                'Alt+Shift+L',
+                'Alt+Y',
+                'Alt+U',
+                'Alt+I',
+                'Alt+O',
+                'Alt+E',
+                'Alt+F',
+                'Alt+C',
             ]);
         });
 
