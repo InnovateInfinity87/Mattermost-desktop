@@ -20,7 +20,8 @@ import {
     LOADSCREEN_END,
     LOAD_FAILED,
     LOAD_SUCCESS,
-    HIDDEN_TAB_FOCUSED,
+    TAB_FOCUSED,
+    TAB_SWITCH_REQUESTED,
     SERVER_SWITCHED,
     SET_ACTIVE_VIEW,
     GET_ORDERED_TABS_FOR_SERVER,
@@ -59,6 +60,7 @@ export class TabManager extends EventEmitter {
     private currentVisibleTab?: string;
     private tabListeners: Map<string, () => void>;
     private tabBoundsProvider?: (windowBounds: Electron.Rectangle) => Electron.Rectangle | undefined;
+    private tabFocusProvider?: () => boolean;
 
     constructor() {
         super();
@@ -163,18 +165,19 @@ export class TabManager extends EventEmitter {
             return;
         }
 
-        // Every click in a view ends up here: a tile that has the focus keeps it, and a hidden tab cannot take it
-        const focusedView = WebContentsManager.getFocusedView();
-        if (focusedView && ViewManager.getView(focusedView.id)?.type === ViewType.TILE) {
+        // A pane beside the tab, such as the tile the user was typing in, can take the focus in its place
+        if (this.tabFocusProvider?.()) {
             return;
         }
 
-        const view = this.getCurrentActiveTabView();
-        if (view?.getWebContentsView().getVisible()) {
-            view.focus();
-        } else {
-            this.emit(HIDDEN_TAB_FOCUSED);
-        }
+        this.getCurrentActiveTabView()?.focus();
+    };
+
+    /**
+     * The provider focuses another pane in place of the active tab when that pane should have the focus, and returns whether it did
+     */
+    setTabFocusProvider = (provider: () => boolean) => {
+        this.tabFocusProvider = provider;
     };
 
     /**
@@ -203,12 +206,17 @@ export class TabManager extends EventEmitter {
     switchToTab = (viewId: string) => {
         log.debug('switchToTab', {viewId});
 
+        const view = ViewManager.getView(viewId);
+        if (view?.type === ViewType.TAB) {
+            // A tab asked for is shown, also where panes beside it hide it
+            this.emit(TAB_SWITCH_REQUESTED, view.serverId);
+        }
+
         if (this.isActiveTab(viewId)) {
             log.silly(`switchToTab: Tab ${viewId} is already active, will not show`);
             return;
         }
 
-        const view = ViewManager.getView(viewId);
         if (!view) {
             log.error(`switchToTab: Tab ${viewId} does not exist`);
             return;
@@ -281,6 +289,7 @@ export class TabManager extends EventEmitter {
         webContentsView.on(LOAD_SUCCESS, this.onLoadSuccess);
         webContentsView.on(RELOAD_VIEW, this.onReloadView);
         webContentsView.on(UPDATE_TARGET_URL, this.onUpdateTargetURL);
+        webContentsView.getWebContentsView().webContents.on('focus', this.onTabFocused);
         if (process.platform !== 'darwin') {
             // @ts-expect-error: The type is wrong on Electrons side
             webContentsView.getWebContentsView().webContents.on('before-input-event', mainWindow.handleAltKeyPressed);
@@ -292,6 +301,7 @@ export class TabManager extends EventEmitter {
             webContentsView.off(LOAD_SUCCESS, this.onLoadSuccess);
             webContentsView.off(RELOAD_VIEW, this.onReloadView);
             webContentsView.off(UPDATE_TARGET_URL, this.onUpdateTargetURL);
+            webContentsView.getWebContentsView().webContents.off('focus', this.onTabFocused);
 
             // @ts-expect-error: The type is wrong on Electrons side
             webContentsView.getWebContentsView().webContents.off('before-input-event', mainWindow.handleAltKeyPressed);
@@ -519,6 +529,10 @@ export class TabManager extends EventEmitter {
                 this.switchToTab(nextTab.id);
             }
         }
+    };
+
+    private onTabFocused = () => {
+        this.emit(TAB_FOCUSED);
     };
 
     // A view that has loaded is given the whole window by MattermostWebContentsView

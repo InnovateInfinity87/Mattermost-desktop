@@ -51,6 +51,11 @@ function Gutter({gutter}: {gutter: TileGutter}) {
     const handlePointerDown = () => {
         let fraction: number | undefined;
         const move = (event: PointerEvent) => {
+            // The release can happen outside the window, as after switching to another app mid-drag
+            if (!(event.buttons & 1)) {
+                stop();
+                return;
+            }
             const pending = fraction !== undefined;
             fraction = ((gutter.direction === 'h' ? event.clientX : event.clientY) - gutter.start) / gutter.length;
             if (pending) {
@@ -65,10 +70,12 @@ function Gutter({gutter}: {gutter: TileGutter}) {
             window.removeEventListener('pointermove', move);
             window.removeEventListener('pointerup', stop);
             window.removeEventListener('pointercancel', stop);
+            window.removeEventListener('blur', stop);
         };
         window.addEventListener('pointermove', move);
         window.addEventListener('pointerup', stop);
         window.addEventListener('pointercancel', stop);
+        window.addEventListener('blur', stop);
     };
 
     return (

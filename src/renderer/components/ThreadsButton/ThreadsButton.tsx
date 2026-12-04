@@ -4,12 +4,15 @@
 import React from 'react';
 import {useIntl} from 'react-intl';
 
+import {useConfig} from 'renderer/hooks/useConfig';
+
 import './ThreadsButton.scss';
 
 export default function ThreadsButton({count}: {count: number}) {
     const intl = useIntl();
+    const {config} = useConfig();
 
-    if (!count) {
+    if (!count || !config?.openThreadsAsTiles) {
         return null;
     }
 

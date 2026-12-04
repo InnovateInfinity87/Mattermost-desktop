@@ -14,7 +14,6 @@ import type {MattermostWebContentsView} from 'app/views/MattermostWebContentsVie
 import WebContentsManager from 'app/views/webContentsManager';
 import type BaseWindow from 'app/windows/baseWindow';
 import {
-    HIDDEN_TAB_FOCUSED,
     LOAD_FAILED,
     LOAD_SUCCESS,
     MAIN_WINDOW_RESIZED,
@@ -25,6 +24,8 @@ import {
     SERVER_LOGGED_IN_CHANGED,
     SERVER_SWITCHED,
     SERVER_URL_CHANGED,
+    TAB_FOCUSED,
+    TAB_SWITCH_REQUESTED,
     THREADS_UPDATED,
     TILE_ACTION,
     TILES_UPDATED,
@@ -96,6 +97,9 @@ export class TileManager extends EventEmitter {
     // Every tile, the most recently focused last
     private recent: string[];
 
+    // Whether the channel was focused after the last tile, so that it keeps the focus when the window gets it back
+    private channelFocusedLast: boolean;
+
     // The tiles attached to the main window, with the bounds of their views
     private shown: Map<string, Electron.Rectangle>;
     private sentLayout?: string;
@@ -106,6 +110,7 @@ export class TileManager extends EventEmitter {
         this.layouts = new Map();
         this.tileListeners = new Map();
         this.recent = [];
+        this.channelFocusedLast = false;
         this.shown = new Map();
 
         MainWindow.on(MAIN_WINDOW_RESIZED, this.applyTiles);
@@ -136,7 +141,9 @@ export class TileManager extends EventEmitter {
     // Not in the constructor: TabManager imports its way to this module, which is evaluated first
     init = () => {
         TabManager.setTabBoundsProvider((windowBounds) => this.computeRectangles(this.getTiles(), windowBounds).panes.get(TAB_LEAF));
-        TabManager.on(HIDDEN_TAB_FOCUSED, this.focusTarget);
+        TabManager.setTabFocusProvider(this.focusPane);
+        TabManager.on(TAB_FOCUSED, this.handleTabFocused);
+        TabManager.on(TAB_SWITCH_REQUESTED, this.showChannel);
     };
 
     show = (viewId: string) => {
@@ -246,8 +253,8 @@ export class TileManager extends EventEmitter {
     /**
      * Brings the channel back on screen when it is hidden or another pane is zoomed
      */
-    showChannel = () => {
-        const tiles = this.getCurrentLayout();
+    showChannel = (serverId = ServerManager.getCurrentServerId()) => {
+        const tiles = serverId ? this.layouts.get(serverId) : undefined;
         if (tiles && this.isTabHidden(tiles)) {
             delete tiles.zoomed;
             delete tiles.channelHidden;
@@ -354,6 +361,21 @@ export class TileManager extends EventEmitter {
 
     private computeRectangles = (tiles: Tiles, bounds: Electron.Rectangle) => {
         return rects(tiles.root, bounds, {gap: TILE_GAP, hidden: tiles.channelHidden ? [TAB_LEAF] : undefined, zoomed: tiles.zoomed});
+    };
+
+    // In place of the tab, the tile used last takes the focus, unless the channel was used since and is on screen
+    private focusPane = () => {
+        const tiles = this.getTiles();
+        const tile = this.getRecentTile(tiles);
+        if (!tile || (this.channelFocusedLast && !this.isTabHidden(tiles))) {
+            return false;
+        }
+        this.focusLeaf(tile);
+        return true;
+    };
+
+    private handleTabFocused = () => {
+        this.channelFocusedLast = true;
     };
 
     private focusTarget = () => {
@@ -522,6 +544,7 @@ export class TileManager extends EventEmitter {
         const webContents = webContentsView.getWebContentsView().webContents;
         const focus = () => {
             this.recent = [...this.recent.filter((viewId) => viewId !== view.id), view.id];
+            this.channelFocusedLast = false;
             this.applyTiles();
         };
         const updateTargetURL = (url: string) => mainWindow.showURLView(url);
@@ -533,11 +556,13 @@ export class TileManager extends EventEmitter {
             headerCSS.catch((error) => log.warn('compactHeader', {viewId: view.id, error}));
         };
 
-        // A view that has loaded is given the whole window by MattermostWebContentsView
+        // A view that has loaded is given the whole window by MattermostWebContentsView, and one that had failed to load is attached again
         const loadSuccess = () => {
             const bounds = this.shown.get(view.id);
             if (bounds) {
                 webContentsView.setBounds(bounds);
+            } else {
+                this.applyTiles();
             }
         };
 

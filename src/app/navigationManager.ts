@@ -193,7 +193,6 @@ export class NavigationManager {
                     MainWindow.get()?.focus();
                 }
                 TabManager.switchToTab(navigationView.id);
-                TileManager.showChannel();
                 break;
             case ViewType.WINDOW:
                 PopoutManager.getWindow(view.id)?.browserWindow?.show();

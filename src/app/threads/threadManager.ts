@@ -9,7 +9,7 @@ import JsonFileManager from 'common/JsonFileManager';
 import {Logger} from 'common/log';
 import ServerManager from 'common/servers/serverManager';
 import {parseThreadPopoutPath, parseURL} from 'common/utils/url';
-import {validatePinnedThreads} from 'common/Validator';
+import {validatePinnedThread} from 'common/Validator';
 import ViewManager from 'common/views/viewManager';
 import {threadsJson} from 'main/constants';
 import {getServerAPI} from 'main/server/serverAPI';
@@ -88,9 +88,12 @@ export class ThreadManager extends EventEmitter {
         this.emit(THREADS_UPDATED, serverId);
     };
 
+    // An invalid entry drops only itself, so a bad edit of threads.json does not lose the other pins
     private readPins = () => {
         const json = new JsonFileManager<PinnedThreads>(threadsJson);
-        json.json = validatePinnedThreads(json.json) ?? {};
+        const pins: unknown = json.json;
+        const entries = pins && typeof pins === 'object' && !Array.isArray(pins) ? Object.entries(pins) : [];
+        json.json = Object.fromEntries(entries.map(([url, list]) => [url, Array.isArray(list) ? list.flatMap((pin) => validatePinnedThread(pin) ?? []) : []]));
         return json;
     };
 
@@ -102,7 +105,7 @@ export class ThreadManager extends EventEmitter {
     private setPins = (serverId: string, pins: PinnedThread[]) => {
         const server = ServerManager.getServer(serverId);
         if (server) {
-            this.json.setValue(server.url.toString(), pins);
+            this.json.setValue(server.url.toString(), pins).catch((error) => log.error('Could not save the pinned threads', {error}));
         }
     };
 
@@ -159,7 +162,7 @@ export class ThreadManager extends EventEmitter {
             },
             undefined,
             (error: Error) => log.warn('Could not fetch the root post', {viewId, error}),
-        );
+        ).catch((error) => log.warn('Could not fetch the root post', {viewId, error}));
     };
 
     private handleViewCreated = (viewId: string) => {

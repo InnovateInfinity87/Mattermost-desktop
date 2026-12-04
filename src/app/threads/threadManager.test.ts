@@ -45,7 +45,7 @@ jest.mock('main/constants', () => ({
 }));
 
 jest.mock('main/server/serverAPI', () => ({
-    getServerAPI: jest.fn(),
+    getServerAPI: jest.fn(() => Promise.resolve()),
 }));
 
 const ServerManager = jest.mocked(OriginalServerManager);
@@ -79,6 +79,7 @@ describe('app/threads/threadManager', () => {
         pins = {};
         setValue = jest.fn((key: string, value: unknown) => {
             pins[key] = value;
+            return Promise.resolve();
         });
         jest.mocked(JsonFileManager).mockImplementation(() => ({
             getValue: (key: string) => pins[key],
@@ -295,6 +296,15 @@ describe('app/threads/threadManager', () => {
         });
 
         expect(new ThreadManager().getThreads(serverId)).toEqual([]);
+    });
+
+    it('should keep the valid pins when another entry of threads.json is not valid', () => {
+        jest.mocked(JsonFileManager).mockImplementation(() => {
+            const manager = {json: {[serverURL]: [{path: 1}, pin, null], other: 'pins'}, getValue: (key: string) => (manager.json as Record<string, unknown>)[key]};
+            return manager as unknown as JsonFileManager<unknown>;
+        });
+
+        expect(new ThreadManager().getThreads(serverId)).toEqual([{serverId, ...pin, postId, teamName: 'team', pinned: true}]);
     });
 
     it('should reuse the saved details when a pinned thread is opened', () => {

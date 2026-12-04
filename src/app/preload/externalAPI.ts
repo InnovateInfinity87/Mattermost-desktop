@@ -202,31 +202,56 @@ window.addEventListener('focus', () => {
 
 // With the setting to open threads as tiles on, a thread opened in the right-hand sidebar moves to a tile.
 // The sidebar is hidden from the first frame it shows a thread, before its root post is there to name the thread,
-// then closed once the tile is open, or shown as usual if the thread cannot go to a tile.
-let movingPostId: string | undefined;
+// and closed once the tile is open. It shows again if the thread cannot go to a tile, if the sidebar moves on to
+// something else first, or if the root post does not show in time.
+const SIDEBAR_THREAD_TIMEOUT = 2000;
+
+// The thread of the sidebar: '' until its root post shows, undefined while the sidebar shows no thread
+let sidebarPostId: string | undefined;
+let hiddenSidebar: HTMLElement | undefined;
+let revealTimeout: ReturnType<typeof setTimeout> | undefined;
+
+const revealSidebar = () => {
+    clearTimeout(revealTimeout);
+    hiddenSidebar?.style.removeProperty('visibility');
+    hiddenSidebar = undefined;
+};
+
+const hideSidebar = (sidebar: HTMLElement) => {
+    sidebar.style.visibility = 'hidden';
+    hiddenSidebar = sidebar;
+    clearTimeout(revealTimeout);
+    revealTimeout = setTimeout(revealSidebar, SIDEBAR_THREAD_TIMEOUT);
+};
+
 const sidebarThreadObserver = new MutationObserver(() => {
-    const sidebar = document.getElementById('sidebar-right');
-    if (!sidebar?.querySelector('.ThreadViewer')) {
-        movingPostId = undefined;
-        return;
-    }
-    const postId = sidebar.querySelector('[id^="RHS_ROOT_time_"]')?.id.slice('RHS_ROOT_time_'.length);
-    if (postId && postId === movingPostId) {
+    // The common case once a thread stays in the sidebar, such as typing a reply: nothing to do, found by id
+    if (sidebarPostId && document.getElementById(`RHS_ROOT_time_${sidebarPostId}`)) {
         return;
     }
 
-    sidebar.style.visibility = 'hidden';
-    if (!postId) {
+    const sidebar = document.getElementById('sidebar-right');
+    if (!sidebar?.querySelector('.ThreadViewer')) {
+        sidebarPostId = undefined;
+        revealSidebar();
         return;
     }
-    movingPostId = postId;
+    if (sidebarPostId === undefined) {
+        sidebarPostId = '';
+        hideSidebar(sidebar);
+    }
+    const postId = sidebar.querySelector('[id^="RHS_ROOT_time_"]')?.id.slice('RHS_ROOT_time_'.length);
+    if (!postId || postId === sidebarPostId) {
+        return;
+    }
+
+    sidebarPostId = postId;
+    hideSidebar(sidebar);
     ipcRenderer.invoke(OPEN_SIDEBAR_THREAD_AS_TILE, postId).then((moved) => {
         if (moved) {
             sidebar.querySelector<HTMLElement>('.sidebar--right__close')?.click();
         }
-    }).finally(() => {
-        sidebar.style.visibility = '';
-    });
+    }).catch(() => {}).finally(revealSidebar);
 });
 
 // Popout pages, a tile included, keep their sidebar
@@ -235,6 +260,8 @@ const setOpenThreadsAsTiles = (enabled: boolean) => {
         sidebarThreadObserver.observe(document, {childList: true, subtree: true});
     } else {
         sidebarThreadObserver.disconnect();
+        sidebarPostId = undefined;
+        revealSidebar();
     }
 };
 ipcRenderer.invoke(GET_OPEN_THREADS_AS_TILES).then(setOpenThreadsAsTiles);

@@ -55,7 +55,6 @@ jest.mock('app/tabs/tabManager', () => ({
 
 jest.mock('app/threads/tileManager', () => ({
     show: jest.fn(),
-    showChannel: jest.fn(),
 }));
 
 jest.mock('app/views/webContentsManager', () => ({
@@ -514,7 +513,6 @@ describe('app/navigationManager', () => {
             expect(mockMainWindow.isFocused).toHaveBeenCalled();
             expect(mockMainWindow.focus).toHaveBeenCalled();
             expect(TabManager.switchToTab).toHaveBeenCalledWith('parent-view');
-            expect(TileManager.showChannel).toHaveBeenCalled();
             expect(mockParentView.sendToRenderer).toHaveBeenCalledWith(BROWSER_HISTORY_PUSH, '/team/channel');
             expect(mockParentView.updateHistoryButton).toHaveBeenCalled();
             expect(mockView.sendToRenderer).not.toHaveBeenCalled();

@@ -11,9 +11,10 @@ import OriginalThreadManager from 'app/threads/threadManager';
 import type {MattermostWebContentsView} from 'app/views/MattermostWebContentsView';
 import OriginalWebContentsManager from 'app/views/webContentsManager';
 import {
-    HIDDEN_TAB_FOCUSED,
     LOAD_FAILED,
     LOAD_SUCCESS,
+    TAB_FOCUSED,
+    TAB_SWITCH_REQUESTED,
     MAIN_WINDOW_RESIZED,
     POPOUT_CLOSED,
     RELOAD_VIEW,
@@ -68,6 +69,7 @@ jest.mock('app/tabs/tabManager', () => {
     const {EventEmitter: Emitter} = jest.requireActual('events');
     const tabManager = new Emitter();
     tabManager.setTabBoundsProvider = jest.fn();
+    tabManager.setTabFocusProvider = jest.fn();
     tabManager.applyTabBounds = jest.fn();
     tabManager.getCurrentActiveTabView = jest.fn();
     return {
@@ -183,6 +185,7 @@ describe('app/threads/tileManager', () => {
     };
 
     const getTabBounds = () => TabManager.setTabBoundsProvider.mock.calls[0][0](windowBounds);
+    const focusInPlaceOfTab = () => TabManager.setTabFocusProvider.mock.calls[0][0]();
     const getLayout = () => MainWindow.sendToRenderer.mock.calls.findLast(([channel]) => channel === TILES_UPDATED)![1] as TileLayout;
     const getPanes = () => Object.fromEntries(getLayout().tiles.map((tile) => [tile.viewId, tile.bounds]));
 
@@ -429,6 +432,20 @@ describe('app/threads/tileManager', () => {
 
             expect(browserWindow.contentView.addChildView).toHaveBeenCalledTimes(2);
         });
+
+        it('should attach a view again when a retry in the background loads it', () => {
+            const view = createTile('view-1');
+            view.emit(LOAD_FAILED, 'view-1', 'error', 'http://url');
+            view.isErrored.mockReturnValue(true);
+            MainWindow.emit(MAIN_WINDOW_RESIZED, windowBounds);
+            expect(browserWindow.contentView.removeChildView).toHaveBeenCalledWith(view.getWebContentsView());
+
+            view.isErrored.mockReturnValue(false);
+            view.emit(LOAD_SUCCESS, 'view-1', 'http://url');
+
+            expect(browserWindow.contentView.addChildView).toHaveBeenCalledTimes(2);
+            expect(view.setBounds).toHaveBeenLastCalledWith({x: tileBounds.x + 2, y: tileBounds.y + 28, width: tileBounds.width - 4, height: tileBounds.height - 30});
+        });
     });
 
     describe('renderer state', () => {
@@ -509,14 +526,35 @@ describe('app/threads/tileManager', () => {
 
         it('should give the focus to a tile when the hidden tab is asked to take it', () => {
             const view = createTile('view-1');
+            TabManager.emit(TAB_FOCUSED);
             tileManager.toggleChannel();
             focusedViewId = undefined;
             view.focus.mockClear();
 
-            TabManager.emit(HIDDEN_TAB_FOCUSED);
-
+            expect(focusInPlaceOfTab()).toBe(true);
             expect(view.focus).toHaveBeenCalledTimes(1);
             expect(tabView.focus).not.toHaveBeenCalled();
+        });
+
+        it('should give the focus back to the tile used last when the window asks for the tab, until the channel is used', () => {
+            createTile('view-1');
+            const view2 = createTile('view-2');
+
+            // A dropdown or another app took the focus from the tile
+            focusedViewId = undefined;
+            view2.focus.mockClear();
+            expect(focusInPlaceOfTab()).toBe(true);
+            expect(view2.focus).toHaveBeenCalledTimes(1);
+
+            TabManager.emit(TAB_FOCUSED);
+            expect(focusInPlaceOfTab()).toBe(false);
+
+            focusView('view-2');
+            expect(focusInPlaceOfTab()).toBe(true);
+        });
+
+        it('should leave the focus to the tab without tiles', () => {
+            expect(focusInPlaceOfTab()).toBe(false);
         });
 
         it('should give the focus to a tile when switching to a server whose tab is hidden', () => {
@@ -715,6 +753,18 @@ describe('app/threads/tileManager', () => {
             tileManager.close('view-1');
 
             expect(getTabBounds()).toEqual(windowBounds);
+        });
+
+        it('should bring the channel back when a tab is asked for, on the server of that tab', () => {
+            createTile('view-1');
+            createTile('view-2', 'server-2');
+            tileManager.toggleChannel();
+
+            TabManager.emit(TAB_SWITCH_REQUESTED, 'server-2');
+            expect(getTabBounds()).toBeUndefined();
+
+            TabManager.emit(TAB_SWITCH_REQUESTED, 'server-1');
+            expect(getTabBounds()).toEqual(tabBounds);
         });
 
         it('should bring the channel back when asked to show it', () => {

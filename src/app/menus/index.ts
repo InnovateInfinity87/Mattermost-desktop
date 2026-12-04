@@ -24,6 +24,7 @@ import {
     VIEW_TITLE_UPDATED,
     VIEW_TYPE_ADDED,
 } from 'common/communication';
+import Config from 'common/config';
 import ServerManager from 'common/servers/serverManager';
 import ViewManager from 'common/views/viewManager';
 import {shouldShowTrayIcon} from 'main/app/utils';
@@ -68,7 +69,7 @@ export class MenuManager {
             createEditMenu(),
             createViewMenu(),
             createHistoryMenu(),
-            createThreadsMenu(),
+            ...(Config.openThreadsAsTiles ? [createThreadsMenu()] : []),
             createWindowMenu(),
             createHelpMenu(),
         );

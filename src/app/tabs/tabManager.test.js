@@ -27,7 +27,8 @@ import {
     VIEW_TYPE_ADDED,
     CLEAR_CACHE_AND_RELOAD,
     UPDATE_TARGET_URL,
-    HIDDEN_TAB_FOCUSED,
+    TAB_FOCUSED,
+    TAB_SWITCH_REQUESTED,
     LOAD_SUCCESS,
 } from 'common/communication';
 import ServerManager from 'common/servers/serverManager';
@@ -324,33 +325,31 @@ describe('TabManager', () => {
             expect(mockWebContentsView.focus).toHaveBeenCalled();
         });
 
-        it('should leave the focus on a focused tile', () => {
-            ModalManager.isModalDisplayed.mockReturnValue(false);
-            tabManager.activeTabs.set('test-server-id', 'test-view-id');
-            WebContentsManager.getFocusedView.mockReturnValueOnce({id: 'tile-id'});
-            ViewManager.getView.mockImplementation((id) => (id === 'tile-id' ? {id, type: ViewType.TILE} : mockView));
-            WebContentsManager.getView.mockReturnValue(mockWebContentsView);
-
-            tabManager.focusCurrentTab();
-
-            expect(mockWebContentsView.focus).not.toHaveBeenCalled();
-        });
-
-        it('should not focus a hidden tab, and tell so', () => {
+        it('should let a pane beside the tab take the focus in its place', () => {
             ModalManager.isModalDisplayed.mockReturnValue(false);
             tabManager.activeTabs.set('test-server-id', 'test-view-id');
             ViewManager.getView.mockReturnValue(mockView);
-            WebContentsManager.getView.mockReturnValue({
-                ...mockWebContentsView,
-                getWebContentsView: () => ({getVisible: () => false}),
-            });
-            const onHiddenTabFocused = jest.fn();
-            tabManager.on(HIDDEN_TAB_FOCUSED, onHiddenTabFocused);
+            WebContentsManager.getView.mockReturnValue(mockWebContentsView);
+            const provider = jest.fn(() => true);
+            tabManager.setTabFocusProvider(provider);
 
             tabManager.focusCurrentTab();
-
+            expect(provider).toHaveBeenCalled();
             expect(mockWebContentsView.focus).not.toHaveBeenCalled();
-            expect(onHiddenTabFocused).toHaveBeenCalled();
+
+            provider.mockReturnValue(false);
+            tabManager.focusCurrentTab();
+            expect(mockWebContentsView.focus).toHaveBeenCalled();
+            tabManager.setTabFocusProvider(() => false);
+        });
+
+        it('should tell when the tab takes the focus', () => {
+            const onTabFocused = jest.fn();
+            tabManager.on(TAB_FOCUSED, onTabFocused);
+
+            tabManager.onTabFocused();
+
+            expect(onTabFocused).toHaveBeenCalled();
         });
     });
 
@@ -445,6 +444,19 @@ describe('TabManager', () => {
 
     describe('switchToTab', () => {
         const tabManager = new TabManager();
+        it('should ask for the tab to be shown, also when it is already active', () => {
+            const onRequested = jest.fn();
+            tabManager.on(TAB_SWITCH_REQUESTED, onRequested);
+            ViewManager.getView.mockReturnValue({id: 'test-view', serverId: 'test-server', type: ViewType.TAB});
+            ServerManager.getCurrentServerId.mockReturnValue('test-server');
+            tabManager.activeTabs.set('test-server', 'test-view');
+
+            tabManager.switchToTab('test-view');
+
+            expect(onRequested).toHaveBeenCalledWith('test-server');
+            tabManager.off(TAB_SWITCH_REQUESTED, onRequested);
+        });
+
         it('should not switch if tab is already active', () => {
             const mockView = {
                 id: 'test-view',
