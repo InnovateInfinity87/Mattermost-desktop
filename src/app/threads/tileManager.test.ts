@@ -152,10 +152,18 @@ const createWebContentsView = (id: string) => {
         removeInsertedCSS: jest.fn(() => Promise.resolve()),
         isDestroyed: jest.fn(() => false),
     });
+    const nativeView = {
+        webContents,
+        visible: true,
+        setVisible: jest.fn((visible: boolean) => {
+            nativeView.visible = visible;
+        }),
+    };
     return Object.assign(new EventEmitter(), {
         id,
         webContents,
-        getWebContentsView: () => ({webContents}),
+        nativeView,
+        getWebContentsView: () => nativeView,
         focus: jest.fn(),
         setBounds: jest.fn(),
         isErrored: jest.fn(() => false),
@@ -343,7 +351,8 @@ describe('app/threads/tileManager', () => {
             currentServerId = 'server-2';
             ServerManager.emit(SERVER_SWITCHED, 'server-2');
 
-            expect(browserWindow.contentView.removeChildView).toHaveBeenCalledWith(view1.getWebContentsView());
+            expect(view1.nativeView.visible).toBe(false);
+            expect(browserWindow.contentView.removeChildView).not.toHaveBeenCalled();
             expect(browserWindow.contentView.addChildView).toHaveBeenCalledWith(view2.getWebContentsView());
             expect(Object.keys(getPanes())).toEqual(['view-2']);
         });
@@ -423,14 +432,14 @@ describe('app/threads/tileManager', () => {
             view.isErrored.mockReturnValue(true);
             MainWindow.emit(MAIN_WINDOW_RESIZED, windowBounds);
 
-            expect(browserWindow.contentView.removeChildView).toHaveBeenCalledWith(view.getWebContentsView());
-            expect(browserWindow.contentView.addChildView).toHaveBeenCalledTimes(1);
+            expect(view.nativeView.visible).toBe(false);
             expect(Object.keys(getPanes())).toEqual(['view-1']);
 
             view.isErrored.mockReturnValue(false);
             view.emit(RELOAD_VIEW, 'view-1');
 
-            expect(browserWindow.contentView.addChildView).toHaveBeenCalledTimes(2);
+            expect(view.nativeView.visible).toBe(true);
+            expect(browserWindow.contentView.addChildView).toHaveBeenCalledTimes(1);
         });
 
         it('should keep the frame of a pane too small for its view, without the view', () => {
@@ -438,13 +447,13 @@ describe('app/threads/tileManager', () => {
             getWindowBoundaries.mockReturnValue({x: 0, y: 40, width: 1600, height: 25});
             MainWindow.emit(MAIN_WINDOW_RESIZED, windowBounds);
 
-            expect(browserWindow.contentView.removeChildView).toHaveBeenCalledWith(view.getWebContentsView());
+            expect(view.nativeView.visible).toBe(false);
             expect(Object.keys(getPanes())).toEqual(['view-1']);
             expect(view.setBounds.mock.calls.every(([bounds]) => bounds.width > 0 && bounds.height > 0)).toBe(true);
 
             getWindowBoundaries.mockReturnValue(windowBounds);
             MainWindow.emit(MAIN_WINDOW_RESIZED, windowBounds);
-            expect(browserWindow.contentView.addChildView).toHaveBeenCalledTimes(2);
+            expect(view.nativeView.visible).toBe(true);
         });
 
         it('should attach a view again when a retry in the background loads it', () => {
@@ -452,12 +461,12 @@ describe('app/threads/tileManager', () => {
             view.emit(LOAD_FAILED, 'view-1', 'error', 'http://url');
             view.isErrored.mockReturnValue(true);
             MainWindow.emit(MAIN_WINDOW_RESIZED, windowBounds);
-            expect(browserWindow.contentView.removeChildView).toHaveBeenCalledWith(view.getWebContentsView());
+            expect(view.nativeView.visible).toBe(false);
 
             view.isErrored.mockReturnValue(false);
             view.emit(LOAD_SUCCESS, 'view-1', 'http://url');
 
-            expect(browserWindow.contentView.addChildView).toHaveBeenCalledTimes(2);
+            expect(view.nativeView.visible).toBe(true);
             expect(view.setBounds).toHaveBeenLastCalledWith({x: tileBounds.x + 2, y: tileBounds.y + 28, width: tileBounds.width - 4, height: tileBounds.height - 30});
         });
     });
@@ -715,7 +724,7 @@ describe('app/threads/tileManager', () => {
             expect(getTabBounds()).toBeUndefined();
             expect(getPanes()).toEqual({'view-2': windowBounds});
             expect(getLayout().gutters).toEqual([]);
-            expect(browserWindow.contentView.removeChildView).toHaveBeenCalledWith(view1.getWebContentsView());
+            expect(view1.nativeView.visible).toBe(false);
             expect(view2.setBounds).toHaveBeenLastCalledWith({x: 2, y: 68, width: 1596, height: 770});
 
             tileManager.move('left');
@@ -725,6 +734,11 @@ describe('app/threads/tileManager', () => {
 
             expect(getTabBounds()).toEqual(tabBounds);
             expect(Object.keys(getPanes())).toEqual(['view-1', 'view-2']);
+            expect(view1.nativeView.visible).toBe(true);
+
+            // Shown again, not attached again: Electron can lose track of a view that is detached and attached again
+            expect(browserWindow.contentView.removeChildView).not.toHaveBeenCalled();
+            expect(browserWindow.contentView.addChildView).toHaveBeenCalledTimes(2);
         });
 
         it('should zoom the tab, hiding the tiles', () => {
@@ -735,7 +749,7 @@ describe('app/threads/tileManager', () => {
 
             expect(getTabBounds()).toEqual(windowBounds);
             expect(getLayout()).toEqual({tiles: [], gutters: []});
-            expect(browserWindow.contentView.removeChildView).toHaveBeenCalledWith(view.getWebContentsView());
+            expect(view.nativeView.visible).toBe(false);
         });
 
         it('should leave the zoom when the zoomed tile goes away or another one is shown', () => {
@@ -812,7 +826,18 @@ describe('app/threads/tileManager', () => {
     });
 
     describe('minimize', () => {
-        it('should detach the focused tile but keep its view, and focus the previous pane', () => {
+        it('should give a hidden tile its view back, visible, when it leaves the main window', () => {
+            const view = createTile('view-1');
+            tileManager.minimize('view-1');
+            expect(view.nativeView.visible).toBe(false);
+
+            ViewManager.emit(VIEW_TYPE_REMOVED, 'view-1', ViewType.TILE);
+
+            expect(browserWindow.contentView.removeChildView).toHaveBeenCalledWith(view.getWebContentsView());
+            expect(view.nativeView.visible).toBe(true);
+        });
+
+        it('should hide the focused tile but keep its view, and focus the previous pane', () => {
             const view1 = createTile('view-1');
             const view2 = createTile('view-2');
             view1.focus.mockClear();
@@ -824,7 +849,8 @@ describe('app/threads/tileManager', () => {
             expect(tileManager.isMinimized('view-2')).toBe(true);
             expect(tileManager.isMinimized('view-1')).toBe(false);
             expect(onTilesUpdated).toHaveBeenCalledTimes(1);
-            expect(browserWindow.contentView.removeChildView).toHaveBeenCalledWith(view2.getWebContentsView());
+            expect(view2.nativeView.visible).toBe(false);
+            expect(browserWindow.contentView.removeChildView).not.toHaveBeenCalled();
             expect(ViewManager.removeView).not.toHaveBeenCalled();
             expect(getPanes()).toEqual({'view-1': tileBounds});
             expect(view1.focus).toHaveBeenCalled();

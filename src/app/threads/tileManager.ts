@@ -100,7 +100,11 @@ export class TileManager extends EventEmitter {
     // Whether the channel was focused after the last tile, so that it keeps the focus when the window gets it back
     private channelFocusedLast: boolean;
 
-    // The tiles attached to the main window, with the bounds of their views
+    // The views of the tiles attached to the main window. A view is attached once and then hidden and shown,
+    // as Electron can lose track of a view that is detached and attached again, and crash reordering it.
+    private attached: Set<string>;
+
+    // The tiles on screen, with the bounds of their views
     private shown: Map<string, Electron.Rectangle>;
     private sentLayout?: string;
 
@@ -111,6 +115,7 @@ export class TileManager extends EventEmitter {
         this.tileListeners = new Map();
         this.recent = [];
         this.channelFocusedLast = false;
+        this.attached = new Set();
         this.shown = new Map();
 
         MainWindow.on(MAIN_WINDOW_RESIZED, this.applyTiles);
@@ -461,7 +466,7 @@ export class TileManager extends EventEmitter {
         const {panes, gutters} = this.computeRectangles(tiles, getWindowBoundaries(mainWindow));
         for (const viewId of this.shown.keys()) {
             if (!panes.has(viewId)) {
-                this.detach(viewId);
+                this.hide(viewId);
             }
         }
 
@@ -484,7 +489,7 @@ export class TileManager extends EventEmitter {
             // A view that failed to load leaves its frame empty
             const view = WebContentsManager.getView(viewId);
             if (!view || view.isErrored()) {
-                this.detach(viewId);
+                this.hide(viewId);
                 return;
             }
 
@@ -497,16 +502,19 @@ export class TileManager extends EventEmitter {
 
             // A pane with no room below its header keeps its frame, without the view until it has some
             if (bounds.width < 1 || bounds.height < 1) {
-                this.detach(viewId);
+                this.hide(viewId);
                 return;
             }
             const current = this.shown.get(viewId);
-            if (!current) {
+            if (!current && this.attached.has(viewId)) {
+                view.getWebContentsView().setVisible(true);
+            } else if (!current) {
                 if (ModalManager.isModalDisplayed()) {
                     mainWindow.contentView.addChildView(view.getWebContentsView(), 1);
                 } else {
                     mainWindow.contentView.addChildView(view.getWebContentsView());
                 }
+                this.attached.add(viewId);
             }
             if (!current || !isSameRectangle(current, bounds)) {
                 view.setBounds(bounds);
@@ -532,11 +540,20 @@ export class TileManager extends EventEmitter {
         }
     };
 
-    private detach = (viewId: string) => {
+    private hide = (viewId: string) => {
         if (this.shown.delete(viewId)) {
-            const view = WebContentsManager.getView(viewId);
+            WebContentsManager.getView(viewId)?.getWebContentsView().setVisible(false);
+        }
+    };
+
+    // A tile that leaves the main window takes its view along, visible for whatever shows it next
+    private release = (viewId: string) => {
+        this.shown.delete(viewId);
+        if (this.attached.delete(viewId)) {
+            const view = WebContentsManager.getView(viewId)?.getWebContentsView();
             if (view) {
-                MainWindow.get()?.contentView.removeChildView(view.getWebContentsView());
+                MainWindow.get()?.contentView.removeChildView(view);
+                view.setVisible(true);
             }
         }
     };
@@ -572,7 +589,7 @@ export class TileManager extends EventEmitter {
             }
         };
 
-        webContentsView.on(LOAD_FAILED, this.detach);
+        webContentsView.on(LOAD_FAILED, this.hide);
         webContentsView.on(LOAD_SUCCESS, loadSuccess);
         webContentsView.on(RELOAD_VIEW, this.applyTiles);
         webContentsView.on(UPDATE_TARGET_URL, updateTargetURL);
@@ -586,7 +603,7 @@ export class TileManager extends EventEmitter {
         }
 
         this.tileListeners.set(view.id, () => {
-            webContentsView.off(LOAD_FAILED, this.detach);
+            webContentsView.off(LOAD_FAILED, this.hide);
             webContentsView.off(LOAD_SUCCESS, loadSuccess);
             webContentsView.off(RELOAD_VIEW, this.applyTiles);
             webContentsView.off(UPDATE_TARGET_URL, updateTargetURL);
@@ -612,6 +629,7 @@ export class TileManager extends EventEmitter {
         this.tileListeners.delete(viewId);
         this.recent = this.recent.filter((id) => id !== viewId);
         this.unplace(viewId, serverId);
+        this.release(viewId);
     };
 
     private handleViewCreated = (viewId: string) => {
