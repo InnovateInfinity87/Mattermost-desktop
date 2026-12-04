@@ -19,6 +19,9 @@ import {
     MAIN_WINDOW_FOCUSED,
     LOADSCREEN_END,
     LOAD_FAILED,
+    LOAD_SUCCESS,
+    TAB_FOCUSED,
+    TAB_SWITCH_REQUESTED,
     SERVER_SWITCHED,
     SET_ACTIVE_VIEW,
     GET_ORDERED_TABS_FOR_SERVER,
@@ -45,7 +48,7 @@ import ServerManager from 'common/servers/serverManager';
 import type {MattermostView} from 'common/views/MattermostView';
 import {ViewType} from 'common/views/MattermostView';
 import ViewManager from 'common/views/viewManager';
-import {getAdjustedWindowBoundaries, getWindowBoundaries} from 'main/utils';
+import {getWindowBoundaries} from 'main/utils';
 
 import type {UniqueView} from 'types/config';
 
@@ -56,6 +59,8 @@ export class TabManager extends EventEmitter {
     private tabOrder: Map<string, string[]>;
     private currentVisibleTab?: string;
     private tabListeners: Map<string, () => void>;
+    private tabBoundsProvider?: (windowBounds: Electron.Rectangle) => Electron.Rectangle | undefined;
+    private tabFocusProvider?: () => boolean;
 
     constructor() {
         super();
@@ -160,21 +165,58 @@ export class TabManager extends EventEmitter {
             return;
         }
 
+        // A pane beside the tab, such as the tile the user was typing in, can take the focus in its place
+        if (this.tabFocusProvider?.()) {
+            return;
+        }
+
+        this.getCurrentActiveTabView()?.focus();
+    };
+
+    /**
+     * The provider focuses another pane in place of the active tab when that pane should have the focus, and returns whether it did
+     */
+    setTabFocusProvider = (provider: () => boolean) => {
+        this.tabFocusProvider = provider;
+    };
+
+    /**
+     * The provider gets the bounds a tab would fill and returns the ones the active tab is given, or undefined to hide it
+     */
+    setTabBoundsProvider = (provider: (windowBounds: Electron.Rectangle) => Electron.Rectangle | undefined) => {
+        this.tabBoundsProvider = provider;
+    };
+
+    applyTabBounds = () => {
+        const mainWindow = MainWindow.get();
         const view = this.getCurrentActiveTabView();
-        if (view) {
-            view.focus();
+        if (!mainWindow || !view) {
+            return;
+        }
+
+        const windowBounds = getWindowBoundaries(mainWindow);
+        const bounds = this.tabBoundsProvider ? this.tabBoundsProvider(windowBounds) : windowBounds;
+        const webContentsView = view.getWebContentsView();
+        webContentsView.setVisible(Boolean(bounds));
+        if (bounds) {
+            webContentsView.setBounds(bounds);
         }
     };
 
     switchToTab = (viewId: string) => {
         log.debug('switchToTab', {viewId});
 
+        const view = ViewManager.getView(viewId);
+        if (view?.type === ViewType.TAB) {
+            // A tab asked for is shown, also where panes beside it hide it
+            this.emit(TAB_SWITCH_REQUESTED, view.serverId);
+        }
+
         if (this.isActiveTab(viewId)) {
             log.silly(`switchToTab: Tab ${viewId} is already active, will not show`);
             return;
         }
 
-        const view = ViewManager.getView(viewId);
         if (!view) {
             log.error(`switchToTab: Tab ${viewId} does not exist`);
             return;
@@ -244,8 +286,10 @@ export class TabManager extends EventEmitter {
 
         webContentsView.on(LOADSCREEN_END, this.finishLoading);
         webContentsView.on(LOAD_FAILED, this.failLoading);
+        webContentsView.on(LOAD_SUCCESS, this.onLoadSuccess);
         webContentsView.on(RELOAD_VIEW, this.onReloadView);
         webContentsView.on(UPDATE_TARGET_URL, this.onUpdateTargetURL);
+        webContentsView.getWebContentsView().webContents.on('focus', this.onTabFocused);
         if (process.platform !== 'darwin') {
             // @ts-expect-error: The type is wrong on Electrons side
             webContentsView.getWebContentsView().webContents.on('before-input-event', mainWindow.handleAltKeyPressed);
@@ -254,8 +298,10 @@ export class TabManager extends EventEmitter {
         this.tabListeners.set(webContentsView.id, () => {
             webContentsView.off(LOADSCREEN_END, this.finishLoading);
             webContentsView.off(LOAD_FAILED, this.failLoading);
+            webContentsView.off(LOAD_SUCCESS, this.onLoadSuccess);
             webContentsView.off(RELOAD_VIEW, this.onReloadView);
             webContentsView.off(UPDATE_TARGET_URL, this.onUpdateTargetURL);
+            webContentsView.getWebContentsView().webContents.off('focus', this.onTabFocused);
 
             // @ts-expect-error: The type is wrong on Electrons side
             webContentsView.getWebContentsView().webContents.off('before-input-event', mainWindow.handleAltKeyPressed);
@@ -293,6 +339,9 @@ export class TabManager extends EventEmitter {
                 const webContentsView = WebContentsManager.getView(viewId);
                 if (webContentsView) {
                     MainWindow.get()?.contentView.removeChildView(webContentsView.getWebContentsView());
+
+                    // It may have been hidden by applyTabBounds
+                    webContentsView.getWebContentsView().setVisible(true);
                 }
                 this.unregisterTab(viewId, view.serverId);
             }
@@ -327,10 +376,8 @@ export class TabManager extends EventEmitter {
     private handleSetCurrentTabViewBounds = (newBounds: Electron.Rectangle) => {
         log.silly('handleSetCurrentViewBounds', {newBounds});
 
-        const currentView = this.getCurrentActiveTabView();
-        if (currentView && currentView.currentURL) {
-            const adjustedBounds = getAdjustedWindowBoundaries(newBounds.width, newBounds.height);
-            currentView.setBounds(adjustedBounds);
+        if (this.getCurrentActiveTabView()?.currentURL) {
+            this.applyTabBounds();
         }
     };
 
@@ -394,8 +441,10 @@ export class TabManager extends EventEmitter {
         } else {
             mainWindow.contentView.addChildView(view.getWebContentsView());
         }
-        view.focus();
-        view.getWebContentsView().setBounds(getWindowBoundaries(mainWindow));
+        this.applyTabBounds();
+        if (view.getWebContentsView().getVisible()) {
+            view.focus();
+        }
         this.removeCurrentVisibleTab();
         this.currentVisibleTab = viewId;
 
@@ -479,6 +528,17 @@ export class TabManager extends EventEmitter {
             if (nextTab) {
                 this.switchToTab(nextTab.id);
             }
+        }
+    };
+
+    private onTabFocused = () => {
+        this.emit(TAB_FOCUSED);
+    };
+
+    // A view that has loaded is given the whole window by MattermostWebContentsView
+    private onLoadSuccess = (viewId: string) => {
+        if (this.isActiveTab(viewId)) {
+            this.applyTabBounds();
         }
     };
 

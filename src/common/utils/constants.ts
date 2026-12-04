@@ -25,6 +25,10 @@ export const DEFAULT_RHS_WINDOW_WIDTH = 800;
 export const MINIMUM_WINDOW_WIDTH = 600;
 export const MINIMUM_WINDOW_HEIGHT = 500;
 
+// The frame the main window draws around a thread tile, keep in sync with TileFrames.scss
+export const TILE_HEADER_HEIGHT = 28;
+export const TILE_BORDER_WIDTH = 2;
+
 // Calls
 export const MINIMUM_CALLS_WIDGET_WIDTH = 284;
 export const MINIMUM_CALLS_WIDGET_HEIGHT = 90;

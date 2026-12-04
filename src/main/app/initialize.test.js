@@ -206,6 +206,10 @@ jest.mock('app/views/webContentsManager', () => ({
     getViewByWebContentsId: jest.fn(),
 }));
 
+jest.mock('app/threads/tileManager', () => ({
+    init: jest.fn(),
+}));
+
 jest.mock('app/navigationManager', () => ({
     on: jest.fn(),
     openLinkInPrimaryTab: jest.fn(),

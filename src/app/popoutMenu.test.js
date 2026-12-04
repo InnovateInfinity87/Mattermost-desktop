@@ -5,7 +5,9 @@
 
 import {clipboard, Menu} from 'electron';
 
+import ThreadManager from 'app/threads/threadManager';
 import WebContentsManager from 'app/views/webContentsManager';
+import Config from 'common/config';
 import {ViewType} from 'common/views/MattermostView';
 import ViewManager from 'common/views/viewManager';
 import {localizeMessage} from 'main/i18nManager';
@@ -22,6 +24,20 @@ jest.mock('electron', () => ({
     },
 }));
 
+jest.mock('common/config', () => ({
+    __esModule: true,
+    default: {
+        openThreadsAsTiles: true,
+    },
+}));
+
+jest.mock('app/threads/threadManager', () => ({
+    __esModule: true,
+    default: {
+        getThreadByViewId: jest.fn(),
+    },
+}));
+
 jest.mock('app/views/webContentsManager', () => ({
     getView: jest.fn(),
 }));
@@ -30,6 +46,7 @@ jest.mock('common/views/MattermostView', () => ({
     ViewType: {
         TAB: 'TAB',
         WINDOW: 'WINDOW',
+        TILE: 'TILE',
     },
 }));
 
@@ -255,6 +272,40 @@ describe('main/app/popoutMenu', () => {
                 moveItem.click();
 
                 expect(ViewManager.updateViewType).toHaveBeenCalledWith(mockViewId, ViewType.TAB);
+            });
+
+            it('should move a thread window to a tile when move option is clicked', () => {
+                let capturedTemplate;
+                Menu.buildFromTemplate.mockImplementation((template) => {
+                    capturedTemplate = template;
+                    return mockMenu;
+                });
+                ThreadManager.getThreadByViewId.mockReturnValueOnce({viewId: mockViewId});
+
+                PopoutMenu(mockViewId);
+
+                const moveItem = capturedTemplate.find((item) => item.label === 'Move to main window');
+                moveItem.click();
+
+                expect(ThreadManager.getThreadByViewId).toHaveBeenCalledWith(mockViewId);
+                expect(ViewManager.updateViewType).toHaveBeenCalledWith(mockViewId, ViewType.TILE);
+            });
+
+            it('should move a thread window to a tab when threads do not open as tiles', () => {
+                let capturedTemplate;
+                Menu.buildFromTemplate.mockImplementation((template) => {
+                    capturedTemplate = template;
+                    return mockMenu;
+                });
+                ThreadManager.getThreadByViewId.mockReturnValue({viewId: mockViewId});
+                Config.openThreadsAsTiles = false;
+
+                PopoutMenu(mockViewId);
+                capturedTemplate.find((item) => item.label === 'Move to main window').click();
+
+                expect(ViewManager.updateViewType).toHaveBeenCalledWith(mockViewId, ViewType.TAB);
+                Config.openThreadsAsTiles = true;
+                ThreadManager.getThreadByViewId.mockReset();
             });
         });
 

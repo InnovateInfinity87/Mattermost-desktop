@@ -267,3 +267,17 @@ export const SESSION_ATTRIBUTES_MANIFEST_INVALIDATED = 'session-attributes-manif
 export const SESSION_ATTRIBUTES_RESEND_REQUESTED = 'session-attributes-resend-requested';
 export const SESSION_ATTRIBUTES_FIELD_UPDATED = 'session-attributes-field-updated';
 export const GET_SESSION_ATTRIBUTES = 'get-session-attributes';
+
+// Thread events
+export const THREADS_UPDATED = 'threads-updated';
+export const OPEN_THREADS_MENU = 'open-threads-menu';
+export const OPEN_THREAD_SHORTCUTS_MENU = 'open-thread-shortcuts-menu';
+export const REQUEST_THREADS = 'request-threads';
+export const TAB_FOCUSED = 'tab-focused';
+export const TAB_SWITCH_REQUESTED = 'tab-switch-requested';
+export const TILES_UPDATED = 'tiles-updated';
+export const GET_OPEN_THREADS_AS_TILES = 'get-open-threads-as-tiles';
+export const OPEN_THREADS_AS_TILES_CHANGED = 'open-threads-as-tiles-changed';
+export const OPEN_SIDEBAR_THREAD_AS_TILE = 'open-sidebar-thread-as-tile';
+export const TILE_ACTION = 'tile-action';
+export const RESIZE_TILE_SPLIT = 'resize-tile-split';

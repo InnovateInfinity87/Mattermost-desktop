@@ -21,6 +21,7 @@ export let migrationInfoPath = '';
 export let downloadsJson = '';
 export let permissionsJson = '';
 export let developerModeJson = '';
+export let threadsJson = '';
 export let secureStoragePath = '';
 
 export function updatePaths(emit = false) {
@@ -36,6 +37,7 @@ export function updatePaths(emit = false) {
     downloadsJson = path.resolve(userDataPath, 'downloads.json');
     permissionsJson = path.resolve(userDataPath, 'permissions.json');
     developerModeJson = path.resolve(userDataPath, 'developerMode.json');
+    threadsJson = path.resolve(userDataPath, 'threads.json');
     secureStoragePath = userDataPath;
 
     if (emit) {

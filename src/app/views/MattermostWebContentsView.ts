@@ -451,10 +451,12 @@ export class MattermostWebContentsView extends EventEmitter {
                 this.maxRetries = MAX_SERVER_RETRIES;
                 this.status = Status.WAITING_MM;
                 this.removeLoading = setTimeout(this.setInitialized, MAX_LOADING_SCREEN_SECONDS, true);
-                this.emit(LOAD_SUCCESS, this.id, loadURL);
+
+                // Before the event, whose listeners give the view the bounds it has when it does not fill the window
                 if (this.parentWindow && this.currentURL) {
                     this.setBounds(getWindowBoundaries(this.parentWindow));
                 }
+                this.emit(LOAD_SUCCESS, this.id, loadURL);
             } else {
                 this.sendToParentWindow(LOAD_INCOMPATIBLE_SERVER, this.id, loadURL.toString());
                 this.emit(LOAD_FAILED, this.id, 'Incompatible server version', loadURL.toString());

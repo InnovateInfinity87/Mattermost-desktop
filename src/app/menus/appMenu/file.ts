@@ -7,6 +7,7 @@ import {app, BrowserWindow} from 'electron';
 import MainWindow from 'app/mainWindow/mainWindow';
 import ServerHub from 'app/serverHub';
 import TabManager from 'app/tabs/tabManager';
+import TileManager from 'app/threads/tileManager';
 import PopoutManager from 'app/windows/popoutManager';
 import Config from 'common/config';
 import ServerManager from 'common/servers/serverManager';
@@ -119,6 +120,9 @@ function getBaseFileMenu(): MenuItemConstructorOptions[] {
                 accelerator: 'CmdOrCtrl+W',
                 click(_: MenuItem, window?: BaseWindow) {
                     if (MainWindow.get() === window) {
+                        if (closeFocusedTile()) {
+                            return;
+                        }
                         const view = TabManager.getCurrentActiveTabView();
                         if (view) {
                             ViewManager.removeView(view.id);
@@ -134,13 +138,25 @@ function getBaseFileMenu(): MenuItemConstructorOptions[] {
                 visible: false,
                 accelerator: 'CmdOrCtrl+W',
                 click() {
-                    MainWindow.get()?.close();
+                    if (!closeFocusedTile()) {
+                        MainWindow.get()?.close();
+                    }
                 },
             });
         }
     }
 
     return baseFileMenu;
+}
+
+// In the main window, a focused thread tile closes rather than the tab or the window behind it
+function closeFocusedTile() {
+    const viewId = TileManager.getFocusedThreadViewId();
+    if (!viewId || ViewManager.getView(viewId)?.type !== ViewType.TILE) {
+        return false;
+    }
+    TileManager.close(viewId);
+    return true;
 }
 
 function getSettingsAndSignInToAnotherServerMenu(): MenuItemConstructorOptions[] {

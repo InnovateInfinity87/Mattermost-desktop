@@ -13,6 +13,7 @@ import type {ComparableCertificate} from 'types/certificate';
 import type {AnyConfig, ConfigV0, ConfigV1, ConfigV2, ConfigV3, ConfigV4, Server} from 'types/config';
 import type {DownloadedItems} from 'types/downloads';
 import type {SavedWindowState} from 'types/mainWindow';
+import type {PinnedThread} from 'types/threads';
 
 const log = new Logger('Validator');
 const defaultOptions = {
@@ -205,6 +206,7 @@ const configDataSchemaV4 = Joi.object<ConfigV4>({
     themeSyncing: Joi.boolean().default(true),
     skippedVersions: Joi.array().items(Joi.string()).default([]),
     useNativeTitleBar: Joi.boolean().default(false),
+    openThreadsAsTiles: Joi.boolean(),
     trustedEmbeddedMediaOrigins: Joi.array().items(Joi.object({
         serverOrigin: originOnlyStringSchema.required(),
         embeddedOrigin: originOnlyStringSchema.required(),
@@ -221,6 +223,13 @@ const certificateStoreSchema = Joi.object().pattern(
 );
 
 const allowedProtocolsSchema = Joi.array().items(Joi.string().regex(/^[a-z-]+:$/i));
+
+const pinnedThreadSchema = Joi.object<PinnedThread>({
+    path: Joi.string().required(),
+    title: Joi.string().allow('').required(),
+    channelId: Joi.string().allow(''),
+    channelName: Joi.string().allow(''),
+});
 
 // validate bounds_info.json
 export function validateArgs(data: Args) {
@@ -354,6 +363,11 @@ export function validateCertificateStore(data: string | Record<string, Comparabl
 // validate allowedProtocols.json
 export function validateAllowedProtocols(data: string[]) {
     return validateAgainstSchema(data, allowedProtocolsSchema);
+}
+
+// validate an entry of threads.json
+export function validatePinnedThread(data: PinnedThread) {
+    return validateAgainstSchema(data, pinnedThreadSchema);
 }
 
 function validateAgainstSchema<T>(data: T, schema: Joi.ObjectSchema<T> | Joi.ArraySchema): T | null {

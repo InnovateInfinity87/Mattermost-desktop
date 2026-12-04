@@ -6,7 +6,7 @@
 import {ipcMain} from 'electron';
 
 import AppState from 'common/appState';
-import {BROWSER_HISTORY_PUSH, LOAD_FAILED, SERVER_URL_CHANGED, UPDATE_SHORTCUT_MENU, UPDATE_TARGET_URL} from 'common/communication';
+import {BROWSER_HISTORY_PUSH, LOAD_FAILED, LOAD_SUCCESS, SERVER_URL_CHANGED, UPDATE_SHORTCUT_MENU, UPDATE_TARGET_URL} from 'common/communication';
 import {MattermostServer} from 'common/servers/MattermostServer';
 import ServerManager from 'common/servers/serverManager';
 import {MattermostView, ViewType} from 'common/views/MattermostView';
@@ -335,6 +335,13 @@ describe('main/views/MattermostWebContentsView', () => {
             mattermostView.loadSuccess('http://server-1.com')();
             jest.runAllTimers();
             expect(mattermostView.maxRetries).toBe(3);
+        });
+
+        it('should fill the window before its listeners are told, for them to set other bounds', () => {
+            mattermostView.loadSuccess('http://server-1.com')();
+
+            const emitted = mattermostView.emit.mock.calls.findIndex(([event]) => event === LOAD_SUCCESS);
+            expect(mattermostView.setBounds.mock.invocationCallOrder[0]).toBeLessThan(mattermostView.emit.mock.invocationCallOrder[emitted]);
         });
     });
 

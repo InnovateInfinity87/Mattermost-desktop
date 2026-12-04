@@ -6,9 +6,11 @@ import {BrowserWindow} from 'electron';
 import MainWindow from 'app/mainWindow/mainWindow';
 import ServerHub from 'app/serverHub';
 import TabManager from 'app/tabs/tabManager';
+import TileManager from 'app/threads/tileManager';
 import PopoutManager from 'app/windows/popoutManager';
 import Config from 'common/config';
 import ServerManager from 'common/servers/serverManager';
+import {ViewType} from 'common/views/MattermostView';
 import ViewManager from 'common/views/viewManager';
 import {handleShowSettingsModal} from 'main/app/intercom';
 import {localizeMessage} from 'main/i18nManager';
@@ -39,11 +41,19 @@ jest.mock('common/servers/serverManager', () => ({
 jest.mock('common/views/viewManager', () => ({
     isViewLimitReached: jest.fn(),
     createView: jest.fn(),
+    getView: jest.fn(),
+    removeView: jest.fn(),
 }));
 
 jest.mock('app/tabs/tabManager', () => ({
     getOrderedTabsForServer: jest.fn(),
     switchToTab: jest.fn(),
+    getCurrentActiveTabView: jest.fn(),
+}));
+
+jest.mock('app/threads/tileManager', () => ({
+    getFocusedThreadViewId: jest.fn(),
+    close: jest.fn(),
 }));
 
 jest.mock('app/windows/popoutManager', () => ({
@@ -384,6 +394,26 @@ describe('app/menus/appMenu/file', () => {
             expect(closeTab).toBeDefined();
             expect(closeTab.accelerator).toBe('CmdOrCtrl+W');
             expect(closeWindow.accelerator).toBe('CmdOrCtrl+Shift+W');
+        });
+
+        it('should close a focused tile, not the tab or the window behind it', () => {
+            const mockMainWindow = {webContents: {isDevToolsFocused: jest.fn(() => false)}, close: jest.fn()};
+            MainWindow.get.mockReturnValue(mockMainWindow);
+            BrowserWindow.getFocusedWindow.mockReturnValue(mockMainWindow);
+            localizeMessage.mockImplementation((id) => (id === 'main.menus.app.window.closeTab' ? 'Close Tab' : id));
+            TileManager.getFocusedThreadViewId.mockReturnValue('tile-1');
+            ViewManager.getView.mockReturnValue({id: 'tile-1', type: ViewType.TILE});
+
+            TabManager.getOrderedTabsForServer.mockReturnValue([{id: 'tab-1'}, {id: 'tab-2'}]);
+            createFileMenu().submenu.find((item) => item.label === 'Close Tab').click({}, mockMainWindow);
+            TabManager.getOrderedTabsForServer.mockReturnValue([{id: 'tab-1'}]);
+            createFileMenu().submenu.find((item) => item.visible === false && item.accelerator === 'CmdOrCtrl+W').click();
+
+            expect(TileManager.close).toHaveBeenCalledTimes(2);
+            expect(TileManager.close).toHaveBeenCalledWith('tile-1');
+            expect(ViewManager.removeView).not.toHaveBeenCalled();
+            expect(mockMainWindow.close).not.toHaveBeenCalled();
+            TileManager.getFocusedThreadViewId.mockReturnValue(undefined);
         });
 
         it('should give CmdOrCtrl+W to role close when main window DevTools is focused', () => {

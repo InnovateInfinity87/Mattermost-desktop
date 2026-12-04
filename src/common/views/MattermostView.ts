@@ -14,6 +14,7 @@ import type {UniqueView} from 'types/config';
 export enum ViewType {
     TAB = 'tab',
     WINDOW = 'window',
+    TILE = 'tile',
 }
 
 export class MattermostView {

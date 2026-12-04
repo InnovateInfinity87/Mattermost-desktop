@@ -27,6 +27,9 @@ import {
     VIEW_TYPE_ADDED,
     CLEAR_CACHE_AND_RELOAD,
     UPDATE_TARGET_URL,
+    TAB_FOCUSED,
+    TAB_SWITCH_REQUESTED,
+    LOAD_SUCCESS,
 } from 'common/communication';
 import ServerManager from 'common/servers/serverManager';
 import {ViewType} from 'common/views/MattermostView';
@@ -71,6 +74,7 @@ jest.mock('app/views/webContentsManager', () => ({
     createView: jest.fn(),
     getView: jest.fn(),
     getViewByWebContentsId: jest.fn(),
+    getFocusedView: jest.fn(),
     removeView: jest.fn(),
     clearCacheAndReloadView: jest.fn(),
 }));
@@ -121,6 +125,8 @@ describe('TabManager', () => {
                 on: jest.fn(),
             },
             setBounds: jest.fn(),
+            setVisible: jest.fn(),
+            getVisible: jest.fn(() => true),
         })),
         focus: jest.fn(),
         setBounds: jest.fn(),
@@ -318,10 +324,139 @@ describe('TabManager', () => {
 
             expect(mockWebContentsView.focus).toHaveBeenCalled();
         });
+
+        it('should let a pane beside the tab take the focus in its place', () => {
+            ModalManager.isModalDisplayed.mockReturnValue(false);
+            tabManager.activeTabs.set('test-server-id', 'test-view-id');
+            ViewManager.getView.mockReturnValue(mockView);
+            WebContentsManager.getView.mockReturnValue(mockWebContentsView);
+            const provider = jest.fn(() => true);
+            tabManager.setTabFocusProvider(provider);
+
+            tabManager.focusCurrentTab();
+            expect(provider).toHaveBeenCalled();
+            expect(mockWebContentsView.focus).not.toHaveBeenCalled();
+
+            provider.mockReturnValue(false);
+            tabManager.focusCurrentTab();
+            expect(mockWebContentsView.focus).toHaveBeenCalled();
+            tabManager.setTabFocusProvider(() => false);
+        });
+
+        it('should tell when the tab takes the focus', () => {
+            const onTabFocused = jest.fn();
+            tabManager.on(TAB_FOCUSED, onTabFocused);
+
+            tabManager.onTabFocused();
+
+            expect(onTabFocused).toHaveBeenCalled();
+        });
+    });
+
+    describe('applyTabBounds', () => {
+        const windowBounds = {x: 0, y: 40, width: 800, height: 560};
+        const webContentsView = {
+            setBounds: jest.fn(),
+            setVisible: jest.fn(),
+            getVisible: jest.fn(() => true),
+        };
+        let tabManager;
+
+        beforeEach(() => {
+            tabManager = new TabManager();
+            tabManager.activeTabs.set('test-server-id', 'test-view-id');
+            MainWindow.get.mockReturnValue(mockMainWindow);
+            ViewManager.getView.mockReturnValue(mockView);
+            WebContentsManager.getView.mockReturnValue({
+                ...mockWebContentsView,
+                getWebContentsView: () => webContentsView,
+            });
+        });
+
+        it('should fill the window when there is no provider', () => {
+            tabManager.applyTabBounds();
+
+            expect(webContentsView.setVisible).toHaveBeenCalledWith(true);
+            expect(webContentsView.setBounds).toHaveBeenCalledWith(windowBounds);
+        });
+
+        it('should use the bounds of the provider', () => {
+            const bounds = {x: 0, y: 40, width: 400, height: 560};
+            const provider = jest.fn(() => bounds);
+            tabManager.setTabBoundsProvider(provider);
+
+            tabManager.applyTabBounds();
+
+            expect(provider).toHaveBeenCalledWith(windowBounds);
+            expect(webContentsView.setVisible).toHaveBeenCalledWith(true);
+            expect(webContentsView.setBounds).toHaveBeenCalledWith(bounds);
+        });
+
+        it('should hide the tab when the provider returns no bounds, and show it again when it does', () => {
+            const provider = jest.fn();
+            tabManager.setTabBoundsProvider(provider);
+
+            tabManager.applyTabBounds();
+
+            expect(webContentsView.setVisible).toHaveBeenCalledWith(false);
+            expect(webContentsView.setBounds).not.toHaveBeenCalled();
+
+            provider.mockReturnValue(windowBounds);
+            tabManager.applyTabBounds();
+
+            expect(webContentsView.setVisible).toHaveBeenLastCalledWith(true);
+            expect(webContentsView.setBounds).toHaveBeenCalledWith(windowBounds);
+        });
+
+        it('should apply the bounds when the main window is resized', () => {
+            tabManager.setTabBoundsProvider(() => undefined);
+
+            tabManager.handleSetCurrentTabViewBounds({width: 800, height: 600});
+
+            expect(webContentsView.setVisible).toHaveBeenCalledWith(false);
+        });
+
+        it('should apply the bounds when the active tab has loaded', () => {
+            const provider = jest.fn();
+            tabManager.setTabBoundsProvider(provider);
+            const view = {...mockWebContentsView, id: 'test-view-id', on: jest.fn()};
+            tabManager.setupTab(mockView, view);
+            const onLoadSuccess = view.on.mock.calls.find(([event]) => event === LOAD_SUCCESS)[1];
+
+            onLoadSuccess('other-view-id');
+            expect(provider).not.toHaveBeenCalled();
+
+            onLoadSuccess('test-view-id');
+            expect(webContentsView.setVisible).toHaveBeenCalledWith(false);
+        });
+
+        it('should apply the bounds when a tab becomes active', () => {
+            tabManager.setTabBoundsProvider(() => undefined);
+
+            webContentsView.getVisible.mockReturnValue(false);
+
+            tabManager.setActiveTab('test-view-id');
+
+            expect(webContentsView.setVisible).toHaveBeenCalledWith(false);
+            expect(mockWebContentsView.focus).not.toHaveBeenCalled();
+        });
     });
 
     describe('switchToTab', () => {
         const tabManager = new TabManager();
+        it('should ask for the tab to be shown, also when it is already active', () => {
+            const onRequested = jest.fn();
+            tabManager.on(TAB_SWITCH_REQUESTED, onRequested);
+            ViewManager.getView.mockReturnValue({id: 'test-view', serverId: 'test-server', type: ViewType.TAB});
+            ServerManager.getCurrentServerId.mockReturnValue('test-server');
+            tabManager.activeTabs.set('test-server', 'test-view');
+
+            tabManager.switchToTab('test-view');
+
+            expect(onRequested).toHaveBeenCalledWith('test-server');
+            tabManager.off(TAB_SWITCH_REQUESTED, onRequested);
+        });
+
         it('should not switch if tab is already active', () => {
             const mockView = {
                 id: 'test-view',
@@ -332,6 +467,8 @@ describe('TabManager', () => {
                         focus: jest.fn(),
                     },
                     setBounds: jest.fn(),
+                    setVisible: jest.fn(),
+                    getVisible: jest.fn(() => true),
                 })),
                 needsLoadingScreen: jest.fn(() => false),
             };
@@ -363,6 +500,7 @@ describe('TabManager', () => {
             const mockWebContentsView = {
                 webContents: {focus: jest.fn()},
                 setBounds: jest.fn(),
+                getVisible: jest.fn(() => true),
             };
             const mockView = {
                 id: 'test-view',
@@ -402,6 +540,7 @@ describe('TabManager', () => {
             const mockWebContentsView = {
                 webContents: {focus: jest.fn()},
                 setBounds: jest.fn(),
+                getVisible: jest.fn(() => true),
             };
             const mockView = {
                 id: 'test-view',
@@ -801,6 +940,8 @@ describe('TabManager', () => {
             const webContentsView = {
                 webContents: {focus: jest.fn()},
                 setBounds: jest.fn(),
+                setVisible: jest.fn(),
+                getVisible: jest.fn(() => true),
             };
             const mockWebContentsView = {
                 getWebContentsView: jest.fn(() => webContentsView),
@@ -832,6 +973,7 @@ describe('TabManager', () => {
 
             // Verify the tab was removed from order
             expect(tabManager.tabOrder.get('test-server-id')).toEqual(['tab1', 'tab3']);
+            expect(webContentsView.setVisible).toHaveBeenCalledWith(true);
 
             // Verify the web contents view was removed from main window
             expect(mockMainWindow.contentView.removeChildView).toHaveBeenCalledWith(webContentsView);
@@ -881,6 +1023,8 @@ describe('TabManager', () => {
                 getWebContentsView: jest.fn(() => ({
                     webContents: {focus: jest.fn()},
                     setBounds: jest.fn(),
+                    setVisible: jest.fn(),
+                    getVisible: jest.fn(() => true),
                 })),
                 isErrored: jest.fn(() => false),
                 focus: jest.fn(),
@@ -925,6 +1069,8 @@ describe('TabManager', () => {
             const mockWebContentsView = {
                 getWebContentsView: jest.fn(() => ({
                     webContents: {focus: jest.fn()},
+                    setVisible: jest.fn(),
+                    getVisible: jest.fn(() => true),
                 })),
             };
             const mockCleanupFunction = jest.fn();
@@ -974,6 +1120,8 @@ describe('TabManager', () => {
                         off: jest.fn(),
                     },
                     setBounds: jest.fn(),
+                    setVisible: jest.fn(),
+                    getVisible: jest.fn(() => true),
                 })),
             });
 
@@ -1045,6 +1193,8 @@ describe('TabManager', () => {
                 getWebContentsView: jest.fn(() => ({
                     webContents: {focus: jest.fn(), on: jest.fn()},
                     setBounds: jest.fn(),
+                    setVisible: jest.fn(),
+                    getVisible: jest.fn(() => true),
                 })),
                 focus: jest.fn(),
                 setBounds: jest.fn(),
@@ -1154,6 +1304,8 @@ describe('TabManager', () => {
                 getWebContentsView: jest.fn(() => ({
                     webContents: {focus: jest.fn(), on: jest.fn()},
                     setBounds: jest.fn(),
+                    setVisible: jest.fn(),
+                    getVisible: jest.fn(() => true),
                 })),
                 focus: jest.fn(),
                 setBounds: jest.fn(),
@@ -1195,6 +1347,8 @@ describe('TabManager', () => {
                 getWebContentsView: jest.fn(() => ({
                     webContents: {focus: jest.fn(), on: jest.fn()},
                     setBounds: jest.fn(),
+                    setVisible: jest.fn(),
+                    getVisible: jest.fn(() => true),
                 })),
                 focus: jest.fn(),
                 setBounds: jest.fn(),

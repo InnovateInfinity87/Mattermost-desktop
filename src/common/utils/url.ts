@@ -124,16 +124,36 @@ export const isTeamUrl = (serverURL: URL, inputURL: URL, withApi?: boolean) => {
     return !(paths.some((testPath) => isUrlType(testPath, serverURL, inputURL)));
 };
 
+// The team of a page of the server, e.g. 'team' for {serverURL}/team/channels/town-square
+export const getTeamName = (serverURL: URL, inputURL: URL) => {
+    return inputURL.pathname.match(new RegExp(`^${escapeRegExp(getFormattedPathName(serverURL.pathname))}([A-Za-z0-9-_]+)/`, 'i'))?.[1];
+};
+
 export const isCallsPopOutURL = (serverURL: URL, inputURL: URL, callID: string) => {
-    const matches = inputURL.pathname.match(new RegExp(`^${escapeRegExp(getFormattedPathName(serverURL.pathname))}([A-Za-z0-9-_]+)/`, 'i'));
-    if (matches?.length !== 2) {
+    const teamName = getTeamName(serverURL, inputURL);
+    if (!teamName) {
         return false;
     }
 
-    const teamName = matches[1];
     const subPath = `${teamName}/${CALLS_PLUGIN_ID}/expanded/${callID}`;
 
     return isUrlType(subPath, serverURL, inputURL);
+};
+
+// The route the web app opens thread popouts with: {basePath}/_popout/thread/{teamName}/{postId}
+export const parseThreadPopoutPath = (path: string) => {
+    const matches = path.match(/^(?:\/[^/?#]+)*\/_popout\/thread\/([a-z0-9_-]+)\/([a-z0-9]{26})$/);
+    if (!matches) {
+        return undefined;
+    }
+
+    return {teamName: matches[1], postId: matches[2]};
+};
+
+// The thread popout path the web app would open for a thread shown on a page of the server
+export const getThreadPopoutPath = (serverURL: URL, pageURL: URL, postId: string) => {
+    const teamName = getTeamName(serverURL, pageURL);
+    return teamName && `${serverURL.pathname.replace(/\/$/, '')}/_popout/thread/${teamName}/${postId}`;
 };
 
 /**
