@@ -67,8 +67,18 @@ const MOBILE_WIDTH = 768;
 const CHANNEL_MIN_WIDTH = MOBILE_WIDTH + (4 * TILE_GAP);
 const RESIZE_STEP = 0.05;
 
-// The frame of a tile shows the title of the thread, which the header of the web app's thread page would repeat
-const THREAD_HEADER_CSS = '#thread-pane-container > .ThreadPane___header {display: none !important;}';
+// The header of the web app's thread page, compacted below the frame of a tile. Its pop out button is hidden:
+// it asks for the thread that the tile already shows, and the frame has its own button for a window.
+const THREAD_HEADER = '#thread-pane-container > .ThreadPane___header';
+const THREAD_HEADER_CSS = `
+#thread-pane-container {grid-template-rows: 28px 1fr !important;}
+${THREAD_HEADER} {height: 28px !important; padding: 2px 8px !important;}
+${THREAD_HEADER} h3, ${THREAD_HEADER} h3 .separated {font-size: 13px !important; line-height: 24px !important;}
+${THREAD_HEADER} .Button {padding: 2px 6px !important;}
+${THREAD_HEADER} .btn-icon {width: 24px !important; height: 24px !important; min-width: 24px !important;}
+${THREAD_HEADER} .btn-icon i {font-size: 16px !important;}
+${THREAD_HEADER} .PopoutButton {display: none !important;}
+`;
 
 const log = new Logger('TileManager');
 
@@ -518,9 +528,9 @@ export class TileManager extends EventEmitter {
 
         // Inserted styles do not survive a load of the page, hence on every dom-ready
         let headerCSS: Promise<string> | undefined;
-        const hideHeader = () => {
+        const compactHeader = () => {
             headerCSS = webContents.insertCSS(THREAD_HEADER_CSS);
-            headerCSS.catch((error) => log.warn('hideHeader', {viewId: view.id, error}));
+            headerCSS.catch((error) => log.warn('compactHeader', {viewId: view.id, error}));
         };
 
         // A view that has loaded is given the whole window by MattermostWebContentsView
@@ -537,8 +547,8 @@ export class TileManager extends EventEmitter {
         webContentsView.on(UPDATE_TARGET_URL, updateTargetURL);
         webContents.on('focus', focus);
         webContents.on('blur', this.applyTiles);
-        webContents.on('dom-ready', hideHeader);
-        hideHeader();
+        webContents.on('dom-ready', compactHeader);
+        compactHeader();
         if (process.platform !== 'darwin') {
             // @ts-expect-error: The type is wrong on Electrons side
             webContents.on('before-input-event', mainWindow.handleAltKeyPressed);
@@ -551,9 +561,9 @@ export class TileManager extends EventEmitter {
             webContentsView.off(UPDATE_TARGET_URL, updateTargetURL);
             webContents.off('focus', focus);
             webContents.off('blur', this.applyTiles);
-            webContents.off('dom-ready', hideHeader);
+            webContents.off('dom-ready', compactHeader);
 
-            // A thread moving to its own window has no frame of a tile to replace its header
+            // A thread moving to its own window gets its header back at full size
             headerCSS?.then((key) => (webContents.isDestroyed() ? undefined : webContents.removeInsertedCSS(key))).catch(() => {});
 
             // @ts-expect-error: The type is wrong on Electrons side

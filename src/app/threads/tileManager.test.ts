@@ -400,7 +400,7 @@ describe('app/threads/tileManager', () => {
             expect(view.webContents.eventNames()).toEqual([]);
         });
 
-        it('should hide the header of the thread page while it is a tile, after every load of the page', async () => {
+        it('should compact the header of the thread page while it is a tile, after every load of the page', async () => {
             const view = createTile('view-1');
             expect(view.webContents.insertCSS).toHaveBeenCalledWith(expect.stringContaining('.ThreadPane___header'));
 
