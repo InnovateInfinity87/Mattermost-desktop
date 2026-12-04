@@ -433,6 +433,20 @@ describe('app/threads/tileManager', () => {
             expect(browserWindow.contentView.addChildView).toHaveBeenCalledTimes(2);
         });
 
+        it('should keep the frame of a pane too small for its view, without the view', () => {
+            const view = createTile('view-1');
+            getWindowBoundaries.mockReturnValue({x: 0, y: 40, width: 1600, height: 25});
+            MainWindow.emit(MAIN_WINDOW_RESIZED, windowBounds);
+
+            expect(browserWindow.contentView.removeChildView).toHaveBeenCalledWith(view.getWebContentsView());
+            expect(Object.keys(getPanes())).toEqual(['view-1']);
+            expect(view.setBounds.mock.calls.every(([bounds]) => bounds.width > 0 && bounds.height > 0)).toBe(true);
+
+            getWindowBoundaries.mockReturnValue(windowBounds);
+            MainWindow.emit(MAIN_WINDOW_RESIZED, windowBounds);
+            expect(browserWindow.contentView.addChildView).toHaveBeenCalledTimes(2);
+        });
+
         it('should attach a view again when a retry in the background loads it', () => {
             const view = createTile('view-1');
             view.emit(LOAD_FAILED, 'view-1', 'error', 'http://url');

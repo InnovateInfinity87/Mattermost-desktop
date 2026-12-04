@@ -494,6 +494,12 @@ export class TileManager extends EventEmitter {
                 width: pane.width - (2 * TILE_BORDER_WIDTH),
                 height: pane.height - TILE_HEADER_HEIGHT - TILE_BORDER_WIDTH,
             };
+
+            // A pane with no room below its header keeps its frame, without the view until it has some
+            if (bounds.width < 1 || bounds.height < 1) {
+                this.detach(viewId);
+                return;
+            }
             const current = this.shown.get(viewId);
             if (!current) {
                 if (ModalManager.isModalDisplayed()) {
