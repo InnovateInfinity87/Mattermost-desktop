@@ -354,6 +354,7 @@
   "renderer.components.showCertificateModal.subjectName": "Subject Name",
   "renderer.components.showCertificateModal.title": "Certificate information",
   "renderer.components.tabBar.newTab.tooltip": "New tab",
+  "renderer.components.threadShortcutsButton.label": "Thread shortcuts",
   "renderer.components.threadsButton.label": "{count, plural, one {# thread} other {# threads}}",
   "renderer.components.tileFrames.close": "Close thread",
   "renderer.components.tileFrames.minimize": "Minimize thread",

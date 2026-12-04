@@ -51,6 +51,7 @@ declare global {
             closeDownloadsDropdownMenu: () => void;
             openDownloadsDropdown: () => void;
             openThreadsMenu: () => void;
+            openThreadShortcutsMenu: () => void;
             requestThreads: () => void;
             tileAction: (viewId: string, action: TileAction) => void;
             resizeTileSplit: (path: number[], index: number, fraction: number) => void;

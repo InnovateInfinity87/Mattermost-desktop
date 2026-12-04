@@ -14,6 +14,7 @@ import DownloadsDropdownButton from './DownloadsDropdown/DownloadsDropdownButton
 import ServerDropdownButton from './ServerDropdownButton';
 import TabBar from './TabBar';
 import ThreadsButton from './ThreadsButton';
+import ThreadShortcutsButton from './ThreadShortcutsButton';
 import TileFrames from './TileFrames';
 
 import {playSound} from '../notificationSounds';
@@ -549,6 +550,7 @@ class MainPage extends React.PureComponent<Props, State> {
                         developerMode={this.state.developerMode}
                     />
                     <ThreadsButton count={this.state.threadCount}/>
+                    {activeServer && <ThreadShortcutsButton/>}
                     {downloadsDropdownButton}
                 </BasePage>
                 <TileFrames/>

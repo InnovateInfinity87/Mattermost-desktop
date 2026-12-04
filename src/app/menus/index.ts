@@ -13,6 +13,7 @@ import {
     EMIT_CONFIGURATION,
     MAIN_WINDOW_FOCUSED,
     OPEN_THREADS_MENU,
+    OPEN_THREAD_SHORTCUTS_MENU,
     SERVER_SWITCHED,
     TAB_ADDED,
     TAB_ORDER_UPDATED,
@@ -32,7 +33,7 @@ import createEditMenu from './appMenu/edit';
 import {createAppMenu, createFileMenu} from './appMenu/file';
 import createHelpMenu from './appMenu/help';
 import createHistoryMenu from './appMenu/history';
-import createThreadsMenu, {openThreadsMenu} from './appMenu/threads';
+import createThreadsMenu, {openShortcutsMenu, openThreadsMenu} from './appMenu/threads';
 import createViewMenu from './appMenu/view';
 import createWindowMenu from './appMenu/window';
 import createTrayMenu from './tray';
@@ -42,6 +43,7 @@ export class MenuManager {
         ipcMain.on(UPDATE_SHORTCUT_MENU, this.refreshMenu);
         ipcMain.on(EMIT_CONFIGURATION, this.refreshMenu);
         ipcMain.on(OPEN_THREADS_MENU, openThreadsMenu);
+        ipcMain.on(OPEN_THREAD_SHORTCUTS_MENU, openShortcutsMenu);
 
         DeveloperMode.on(DEVELOPER_MODE_UPDATED, this.refreshMenu);
         TabManager.on(TAB_ADDED, this.refreshMenu);

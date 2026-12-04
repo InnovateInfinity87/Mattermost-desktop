@@ -9,7 +9,7 @@ import PopoutManager from 'app/windows/popoutManager';
 import ServerManager from 'common/servers/serverManager';
 import ViewManager from 'common/views/viewManager';
 
-import createThreadsMenu, {createThreadsListTemplate, openThreadsMenu} from './threads';
+import createThreadsMenu, {createThreadsListTemplate, openShortcutsMenu, openThreadsMenu} from './threads';
 
 jest.mock('electron', () => ({
     Menu: {
@@ -238,6 +238,23 @@ describe('app/menus/appMenu/threads', () => {
             openThreadsMenu();
 
             expect(Menu.buildFromTemplate).toHaveBeenCalledWith([{label: 'No open or pinned threads', enabled: false}]);
+            expect(popup).toHaveBeenCalled();
+        });
+    });
+
+    describe('openShortcutsMenu', () => {
+        it('should pop up the commands of the Threads menu, without the threads', () => {
+            ThreadManager.getThreads.mockReturnValue([thread('zebra', {viewId: 'tile-1'})]);
+            const popup = jest.fn();
+            Menu.buildFromTemplate.mockReturnValue({popup});
+
+            openShortcutsMenu();
+
+            const shortcuts = Menu.buildFromTemplate.mock.calls[0][0];
+            const commands = createThreadsMenu().submenu.slice(createThreadsMenu().submenu.findIndex((item) => item.accelerator));
+            expect(labels(shortcuts)).toEqual(labels(commands));
+            expect(shortcuts.map((item) => [item.accelerator, item.enabled, item.visible])).toEqual(commands.map((item) => [item.accelerator, item.enabled, item.visible]));
+            expect(labels(shortcuts)).not.toContain('▣ zebra');
             expect(popup).toHaveBeenCalled();
         });
     });

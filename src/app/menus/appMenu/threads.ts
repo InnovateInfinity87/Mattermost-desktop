@@ -122,12 +122,10 @@ export function openThreadsMenu() {
     Menu.buildFromTemplate(createThreadsListTemplate()).popup();
 }
 
-export default function createThreadsMenu(): MenuItemConstructorOptions {
-    const threads = getCurrentThreads();
-
-    // Not the focused pane: nothing rebuilds the menu when the focus moves between panes
+// Every tiling command with its accelerator, for the Threads menu and the shortcuts popup.
+// Enabled when the current server has a thread view, not by focus: nothing rebuilds the menu when the focus moves between panes.
+function createCommandsTemplate(threads = getCurrentThreads()): MenuItemConstructorOptions[] {
     const enabled = threads.some((thread) => thread.viewId);
-
     const command = (label: string, key: string, click: () => void): MenuItemConstructorOptions => ({
         label,
         accelerator: `${MOD}+${key}`,
@@ -141,47 +139,59 @@ export default function createThreadsMenu(): MenuItemConstructorOptions {
         {...command(label, arrow, click), visible: false},
     ];
 
+    return [
+        {
+            label: localizeMessage('main.menus.app.threads.showList', 'Show Thread List'),
+            accelerator: `${MOD}+D`,
+            click: openThreadsMenu,
+        },
+        command(localizeMessage('main.menus.app.threads.togglePin', 'Pin or Unpin Thread'), 'P', () => {
+            const viewId = TileManager.getFocusedThreadViewId();
+            const thread = viewId && ThreadManager.getThreadByViewId(viewId);
+            if (thread) {
+                ThreadManager.togglePin(thread.serverId, thread.path);
+            }
+        }),
+        command(localizeMessage('main.menus.app.threads.minimizeFocused', 'Minimize Thread'), 'Shift+-', () => TileManager.minimize()),
+        command(localizeMessage('main.menus.app.threads.restoreLast', 'Restore Last Minimized Thread'), '-', () => TileManager.restoreLast()),
+        command(localizeMessage('main.menus.app.threads.toggleWindow', 'Move Thread to or from Own Window'), 'Shift+Space', () => TileManager.toggleWindow()),
+        command(localizeMessage('main.menus.app.threads.closeFocused', 'Close Thread'), 'Shift+Q', () => TileManager.close()),
+        {type: 'separator'},
+        ...withArrow(localizeMessage('main.menus.app.threads.focusLeft', 'Focus Left'), 'H', 'Left', () => TileManager.focus('left')),
+        ...withArrow(localizeMessage('main.menus.app.threads.focusDown', 'Focus Down'), 'J', 'Down', () => TileManager.focus('down')),
+        ...withArrow(localizeMessage('main.menus.app.threads.focusUp', 'Focus Up'), 'K', 'Up', () => TileManager.focus('up')),
+        ...withArrow(localizeMessage('main.menus.app.threads.focusRight', 'Focus Right'), 'L', 'Right', () => TileManager.focus('right')),
+        {type: 'separator'},
+        ...withArrow(localizeMessage('main.menus.app.threads.moveLeft', 'Move Left'), 'Shift+H', 'Shift+Left', () => TileManager.move('left')),
+        ...withArrow(localizeMessage('main.menus.app.threads.moveDown', 'Move Down'), 'Shift+J', 'Shift+Down', () => TileManager.move('down')),
+        ...withArrow(localizeMessage('main.menus.app.threads.moveUp', 'Move Up'), 'Shift+K', 'Shift+Up', () => TileManager.move('up')),
+        ...withArrow(localizeMessage('main.menus.app.threads.moveRight', 'Move Right'), 'Shift+L', 'Shift+Right', () => TileManager.move('right')),
+        {type: 'separator'},
+        command(localizeMessage('main.menus.app.threads.narrower', 'Make Narrower'), 'Y', () => TileManager.resize('left')),
+        command(localizeMessage('main.menus.app.threads.taller', 'Make Taller'), 'U', () => TileManager.resize('down')),
+        command(localizeMessage('main.menus.app.threads.shorter', 'Make Shorter'), 'I', () => TileManager.resize('up')),
+        command(localizeMessage('main.menus.app.threads.wider', 'Make Wider'), 'O', () => TileManager.resize('right')),
+        {type: 'separator'},
+        command(localizeMessage('main.menus.app.threads.toggleSplit', 'Toggle Split Orientation'), 'E', () => TileManager.toggleSplit()),
+        command(localizeMessage('main.menus.app.threads.toggleZoom', 'Zoom Pane'), 'F', () => TileManager.toggleZoom()),
+        command(localizeMessage('main.menus.app.threads.toggleChannel', 'Show or Hide Channel'), 'C', () => TileManager.toggleChannel()),
+    ];
+}
+
+export function openShortcutsMenu() {
+    Menu.buildFromTemplate(createCommandsTemplate()).popup();
+}
+
+export default function createThreadsMenu(): MenuItemConstructorOptions {
+    const threads = getCurrentThreads();
+
     return {
         id: 'threads',
         label: localizeMessage('main.menus.app.threads', '&Threads'),
         submenu: [
             ...createThreadsListTemplate(threads),
             {type: 'separator'},
-            {
-                label: localizeMessage('main.menus.app.threads.showList', 'Show Thread List'),
-                accelerator: `${MOD}+D`,
-                click: openThreadsMenu,
-            },
-            command(localizeMessage('main.menus.app.threads.togglePin', 'Pin or Unpin Thread'), 'P', () => {
-                const viewId = TileManager.getFocusedThreadViewId();
-                const thread = viewId && ThreadManager.getThreadByViewId(viewId);
-                if (thread) {
-                    ThreadManager.togglePin(thread.serverId, thread.path);
-                }
-            }),
-            command(localizeMessage('main.menus.app.threads.minimizeFocused', 'Minimize Thread'), 'Shift+-', () => TileManager.minimize()),
-            command(localizeMessage('main.menus.app.threads.restoreLast', 'Restore Last Minimized Thread'), '-', () => TileManager.restoreLast()),
-            command(localizeMessage('main.menus.app.threads.toggleWindow', 'Move Thread to or from Own Window'), 'Shift+Space', () => TileManager.toggleWindow()),
-            command(localizeMessage('main.menus.app.threads.closeFocused', 'Close Thread'), 'Shift+Q', () => TileManager.close()),
-            {type: 'separator'},
-            ...withArrow(localizeMessage('main.menus.app.threads.focusLeft', 'Focus Left'), 'H', 'Left', () => TileManager.focus('left')),
-            ...withArrow(localizeMessage('main.menus.app.threads.focusDown', 'Focus Down'), 'J', 'Down', () => TileManager.focus('down')),
-            ...withArrow(localizeMessage('main.menus.app.threads.focusUp', 'Focus Up'), 'K', 'Up', () => TileManager.focus('up')),
-            ...withArrow(localizeMessage('main.menus.app.threads.focusRight', 'Focus Right'), 'L', 'Right', () => TileManager.focus('right')),
-            {type: 'separator'},
-            ...withArrow(localizeMessage('main.menus.app.threads.moveLeft', 'Move Left'), 'Shift+H', 'Shift+Left', () => TileManager.move('left')),
-            ...withArrow(localizeMessage('main.menus.app.threads.moveDown', 'Move Down'), 'Shift+J', 'Shift+Down', () => TileManager.move('down')),
-            ...withArrow(localizeMessage('main.menus.app.threads.moveUp', 'Move Up'), 'Shift+K', 'Shift+Up', () => TileManager.move('up')),
-            ...withArrow(localizeMessage('main.menus.app.threads.moveRight', 'Move Right'), 'Shift+L', 'Shift+Right', () => TileManager.move('right')),
-            {type: 'separator'},
-            command(localizeMessage('main.menus.app.threads.narrower', 'Make Narrower'), 'Y', () => TileManager.resize('left')),
-            command(localizeMessage('main.menus.app.threads.taller', 'Make Taller'), 'U', () => TileManager.resize('down')),
-            command(localizeMessage('main.menus.app.threads.shorter', 'Make Shorter'), 'I', () => TileManager.resize('up')),
-            command(localizeMessage('main.menus.app.threads.wider', 'Make Wider'), 'O', () => TileManager.resize('right')),
-            {type: 'separator'},
-            command(localizeMessage('main.menus.app.threads.toggleSplit', 'Toggle Split Orientation'), 'E', () => TileManager.toggleSplit()),
-            command(localizeMessage('main.menus.app.threads.toggleZoom', 'Zoom Pane'), 'F', () => TileManager.toggleZoom()),
-            command(localizeMessage('main.menus.app.threads.toggleChannel', 'Show or Hide Channel'), 'C', () => TileManager.toggleChannel()),
+            ...createCommandsTemplate(threads),
         ],
     };
 }
